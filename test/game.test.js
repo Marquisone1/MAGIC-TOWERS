@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Board, COVERED_BY, FACE_DOWN, ROWS, isNeighbour, shuffledDeck } from '../server/game.js';
+
+const A = 0, TWO = 1, THREE = 2, SEVEN = 6, EIGHT = 7, Q = 11, K = 12;
+
+/** Baut ein gültiges Deck, bei dem bestimmte Plätze feste Karten haben. */
+function deckWith(fixed) {
+  const used = new Set(Object.values(fixed));
+  const rest = Array.from({ length: 52 }, (_, i) => i).filter((c) => !used.has(c));
+  return Array.from({ length: 52 }, (_, i) => fixed[i] ?? rest.shift());
+}
+
+/** Setzt einen Spielstand direkt: nur die genannten Turmkarten liegen noch. */
+function boardWith({ cards, waste, stock = [] }) {
+  const board = new Board(shuffledDeck());
+  board.tableau = Array.from({ length: 28 }, (_, i) => cards[i] ?? null);
+  board.waste = waste;
+  board.stock = [...stock];
+  return board;
+}
+
+test('Deck: 52 verschiedene Karten, wirklich gemischt', () => {
+  const deck = shuffledDeck();
+  assert.equal(new Set(deck).size, 52);
+  assert.notDeepEqual(deck, shuffledDeck());
+});
+
+test('Aufbau: Reihen 3/6/9/10, 28 Turmkarten, 1 Ablage, 23 im Stapel', () => {
+  const board = new Board(shuffledDeck());
+  assert.deepEqual(ROWS, [3, 6, 9, 10]);
+  assert.equal(board.cardsLeft, 28);
+  assert.equal(board.stock.length, 23);
+  assert.equal(new Set([...board.tableau, board.waste, ...board.stock]).size, 52);
+});
+
+test('Überlappung: Türme teilen sich nur die unterste Reihe', () => {
+  assert.deepEqual(COVERED_BY[0], [3, 4]);
+  assert.deepEqual(COVERED_BY[2], [7, 8]);
+  assert.deepEqual(COVERED_BY[3], [9, 10]);
+  assert.deepEqual(COVERED_BY[4], [10, 11]);
+  assert.deepEqual(COVERED_BY[5], [12, 13]);
+  assert.deepEqual(COVERED_BY[8], [16, 17]);
+  assert.deepEqual(COVERED_BY[9], [18, 19]);
+  assert.deepEqual(COVERED_BY[17], [26, 27]);
+  // Innere Karten der untersten Reihe decken zwei Karten ab, die äußeren eine.
+  const count = Array(28).fill(0);
+  COVERED_BY.flat().forEach((i) => count[i]++);
+  assert.deepEqual(count.slice(18), [1, 2, 2, 2, 2, 2, 2, 2, 2, 1]);
+});
+
+test('Start: unterste Reihe offen, 18 Karten verdeckt und ohne Wert in der Ansicht', () => {
+  const board = new Board(shuffledDeck());
+  const view = board.view();
+  assert.deepEqual(view.cards.slice(0, 18), Array(18).fill(FACE_DOWN));
+  assert.deepEqual(view.cards.slice(18), board.tableau.slice(18));
+  assert.equal(view.stock, 23); // nur die Anzahl, keine Karten
+});
+
+test('Nachbarn: genau ±1, Farbe egal, im Kreis über König–Ass–2', () => {
+  assert.ok(isNeighbour(SEVEN, EIGHT + 13));
+  assert.ok(isNeighbour(EIGHT, SEVEN));
+  assert.ok(isNeighbour(K, A + 26));
+  assert.ok(isNeighbour(A, K));
+  assert.ok(isNeighbour(A, TWO));
+  assert.ok(!isNeighbour(K, TWO));
+  assert.ok(!isNeighbour(Q, A));
+  assert.ok(!isNeighbour(SEVEN, SEVEN + 13));
+  assert.ok(!isNeighbour(A, THREE));
+});
+
+test('Zug: falscher Wert, verdeckte, fehlende und unsinnige Karten werden abgelehnt', () => {
+  const board = new Board(deckWith({ 28: SEVEN, 18: EIGHT, 19: K, 0: EIGHT + 13 }));
+  const before = JSON.stringify(board);
+  for (const bad of [19, 0, -1, 28, 1.5, '18', null, undefined, NaN, {}]) {
+    assert.equal(board.play(bad), null, String(bad));
+  }
+  assert.equal(JSON.stringify(board), before);
+  assert.ok(board.play(18));
+  assert.equal(board.play(18), null); // schon abgeräumt
+});
+
+test('Aufdecken: erst wenn beide überlappenden Karten weg sind', () => {
+  const board = new Board(deckWith({ 28: SEVEN, 18: EIGHT, 19: SEVEN + 13 }));
+  board.play(18);
+  assert.equal(board.view().cards[9], FACE_DOWN);
+  board.play(19);
+  assert.equal(board.view().cards[9], board.tableau[9]);
+  assert.equal(board.view().cards[10], FACE_DOWN);
+});
+
+test('Serie: 100, 200, 300 – Nachziehen setzt zurück', () => {
+  const board = new Board(deckWith({ 28: 4, 18: 5, 19: 6, 20: 7, 29: 8, 21: 9 }));
+  assert.equal(board.play(18).points, 100);
+  assert.equal(board.play(19).points, 200);
+  assert.equal(board.play(20).points, 300);
+  assert.equal(board.score, 600);
+  board.draw();
+  assert.equal(board.streak, 0);
+  assert.equal(board.waste, 8);
+  assert.equal(board.stock.length, 22);
+  assert.equal(board.play(21).points, 100);
+  assert.equal(board.score, 700);
+});
+
+test('Turmspitzen: 1000, 2000, 3000 in beliebiger Reihenfolge, zusätzlich zur Serie', () => {
+  const board = boardWith({ cards: { 2: 5, 0: 6, 1: 7 }, waste: 4 });
+  assert.deepEqual(board.play(2), { kind: 'play', index: 2, points: 100, towerBonus: 1000, clearBonus: 0 });
+  assert.equal(board.play(0).towerBonus, 2000);
+  assert.equal(board.play(1).towerBonus, 3000);
+  assert.equal(board.score, 600 + 6000);
+  assert.equal(board.finished, 'cleared');
+});
+
+test('Alles abgeräumt: 200 je übrige Stapelkarte, danach geht nichts mehr', () => {
+  const board = boardWith({ cards: { 0: 5 }, waste: 4, stock: [20, 21, 22] });
+  const result = board.play(0);
+  assert.equal(result.clearBonus, 600);
+  assert.equal(result.towerBonus, 3000); // die anderen beiden Spitzen sind schon weg
+  assert.equal(board.score, 100 + 3000 + 600);
+  assert.equal(board.draw(), null);
+});
+
+test('Ende: erst festgefahren, wenn Stapel leer ist und keine Karte passt', () => {
+  const board = boardWith({ cards: { 0: SEVEN, 1: K }, waste: A + 13, stock: [THREE, THREE + 13] });
+  board.draw();
+  assert.equal(board.finished, null);
+  board.draw();
+  assert.equal(board.finished, 'stuck');
+  assert.equal(board.draw(), null);
+
+  const open = boardWith({ cards: { 0: SEVEN, 1: K }, waste: THREE, stock: [A] });
+  open.draw(); // Stapel leer, aber der König passt aufs Ass
+  assert.equal(open.finished, null);
+  open.play(1);
+  assert.equal(open.finished, 'stuck');
+});
+
+test('500 zufällige Partien: Kartenzahl und Punkte bleiben stimmig', () => {
+  for (let n = 0; n < 500; n++) {
+    const board = new Board(shuffledDeck());
+    let expected = 0, streak = 0, tips = 0;
+    while (!board.finished) {
+      const i = board.tableau.findIndex((_, k) => board.canPlay(k));
+      if (i < 0) { board.draw(); streak = 0; continue; }
+      board.play(i);
+      expected += 100 * ++streak + (i < 3 ? 1000 * ++tips : 0);
+      if (board.cardsLeft === 0) expected += 200 * board.stock.length;
+    }
+    assert.equal(board.score, expected);
+    assert.ok(board.finished === 'cleared' ? board.cardsLeft === 0 : board.stock.length === 0);
+  }
+});

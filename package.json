@@ -1,0 +1,19 @@
+{
+  "name": "magic-towers",
+  "version": "1.0.0",
+  "description": "Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler im Browser",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "e2e": "node e2e/two-players.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
