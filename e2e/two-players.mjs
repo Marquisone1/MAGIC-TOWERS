@@ -119,7 +119,7 @@ try {
     if (round > 1) {
       await Promise.all([anna, ben].map((p) => p.page.click('#btn-ready')));
       await Promise.all([anna, ben].map((p) => p.page.waitForFunction((r) =>
-        document.querySelector('#round-label').textContent === `Runde ${r}/3`
+        document.querySelector('#round-label').textContent === `Runde ${r} von 3`
         && document.querySelector('#countdown').hidden
         && document.querySelectorAll('#field:not(.empty) .card.up').length === 10, round)));
       await anna.page.waitForTimeout(400);
@@ -136,7 +136,7 @@ try {
   assert.equal(await anna.page.textContent('#btn-ready'), 'Nochmal spielen');
 
   await Promise.all([anna, ben].map((p) => p.page.click('#btn-ready')));
-  await ben.page.waitForFunction(() => document.querySelector('#round-label').textContent === 'Runde 1/3');
+  await ben.page.waitForFunction(() => document.querySelector('#round-label').textContent === 'Runde 1 von 3');
   assert.equal(await ben.page.textContent('#players li:nth-child(1) .score'), '0');
   log('„Nochmal spielen“ startet eine neue Partie bei 0 Punkten');
 

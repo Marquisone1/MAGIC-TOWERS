@@ -1,5 +1,5 @@
 import { $, fmt, h } from './dom.js';
-import { preloadImages, suitSvg, towerHtml } from './graphics.js';
+import { preloadImages, suitSvg, tally, towerOnPaper } from './graphics.js';
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
@@ -227,7 +227,7 @@ function render(before) {
     return;
   }
   screen('game');
-  $('round-label').textContent = `Runde ${Math.max(1, room.round)}/${room.rounds}`;
+  $('round-label').textContent = `Runde ${Math.max(1, room.round)} von ${room.rounds}`;
   renderPlayers(before);
 
   if (room.phase === 'countdown' && before?.phase !== 'countdown') {
@@ -339,18 +339,13 @@ function status(p) {
 }
 
 function meter(label, value, sub) {
-  return [h('span', { class: 'label' }, label), h('b', {}, value), h('span', { class: 'sub' }, sub)];
+  return [h('span', { class: 'label' }, label), h('b', {}, value), sub];
 }
 
 function renderHand(state) {
   const streak = state?.streak ?? 0;
-  $('streak').replaceChildren(...meter('Serie', String(streak), `nächste +${fmt((streak + 1) * 100)}`));
-  $('streak').classList.toggle('hot', streak >= 3);
-  // Die Phiole ist bei einer Zehnerserie voll; der Bannkreis glüht mit.
-  const heat = Math.min(1, streak / 10);
-  $('combo').style.transform = `scaleY(${heat})`;
-  $('game').style.setProperty('--heat', heat);
-  $('points').replaceChildren(...meter('Runde', fmt(state?.score ?? 0), 'Punkte'));
+  $('streak').replaceChildren(...meter('Serie', String(streak), h('span', { class: 'marks', html: tally(streak) })));
+  $('points').replaceChildren(...meter('Punkte', fmt(state?.score ?? 0), h('span', { class: 'sub' }, `nächste +${fmt((streak + 1) * 100)}`)));
 }
 
 function renderNote() {
@@ -391,8 +386,7 @@ function setClock(ms, share) {
   const s = Math.ceil(ms / 1000);
   $('clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   $('clock').classList.toggle('low', ms > 0 && ms <= 15_000);
-  $('clock-line').style.transform = `scaleX(${share})`;
-  $('clock-line').classList.toggle('low', ms <= 15_000);
+  $('moon').style.setProperty('--gone', 1 - share);
 }
 setInterval(tickClock, 200);
 
@@ -459,7 +453,7 @@ function podium(ranking) {
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
   return h('div', { class: 'podium', 'aria-hidden': 'true' }, order.map((r) =>
     h('div', { class: `step p${r.place}` },
-      h('div', { class: 'mast', html: towerHtml([1, 0, 2][r.place - 1], r.place === 1 ? 'won' : '') }),
+      h('div', { class: 'mast', html: towerOnPaper([1, 0, 2][r.place - 1]) }),
       h('b', {}, r.name))));
 }
 

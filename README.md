@@ -17,7 +17,7 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 | `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Wiedereinstieg |
 | `server/index.js` | Webserver und WebSockets |
 | `public/` | Oberfläche ohne Build-Schritt |
-| `tools/` | Zuschnitt der Bilder (`art.py`), Holztextur (`textures.py`); nur für neue Grafiken nötig |
+| `tools/art.py` | zerlegt die Linolschnitt-Vorlagen in Druckfarben und baut daraus alle Bilder; nur für neue Grafiken nötig |
 | `deploy/` | Vorlagen für systemd, Caddy und nginx |
 
 Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und der Nachziehstapel gehen nie an den Client, dort kommt nur „verdeckt“ und die Anzahl an. Räume liegen im Arbeitsspeicher: Ein Neustart beendet laufende Partien.
@@ -55,6 +55,6 @@ npm run e2e:edge
 | `TRUST_PROXY` | – | `1`, wenn Caddy oder nginx davor steht |
 | `ROUND_SECONDS` | `180` | kürzere Runden zum Ausprobieren |
 
-Bilder: Hofkarten, Kartenrücken, Farbsteine, Türme, Tische und Titelbild sind für dieses Spiel mit einem KI-Bildgenerator (ElevenLabs) entstanden.
+Bilder: Die Vorlagen für Hofkarten, Türme, Tuch und Titelbild sind für dieses Spiel mit einem KI-Bildgenerator (ElevenLabs) entstanden und danach auf wenige Druckfarben reduziert. Farbzeichen, Tuchrand, Mond und Kartenrücken-Muster sind selbst gezeichnet.
 
-Schriften: Grenze Gotisch und Alegreya Sans, beide SIL Open Font License (`public/fonts/`).
+Schriften: Grenze Gotisch und Grenze, beide SIL Open Font License (`public/fonts/`).

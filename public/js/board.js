@@ -1,7 +1,7 @@
 // Zeichnet das eigene Brett. Der Server schickt nach jedem Zug den ganzen
 // sichtbaren Stand; hier wird nur verglichen und animiert.
 import { $, calm, fmt, h } from './dom.js';
-import { cardName, faceHtml, isRed, towerHtml } from './graphics.js';
+import { cardName, faceHtml, isRed, towerOnCloth } from './graphics.js';
 
 // Position jeder Turmkarte: x in Kartenbreiten, Reihe von oben.
 const LAYOUT = [
@@ -11,6 +11,13 @@ const LAYOUT = [
   ...Array.from({ length: 10 }, (_, i) => [i, 3]),
 ];
 const DOWN = -1;
+
+// Sterne auf dem Tuch in Prozent des Bretts. Jede Karte einer Serie zündet einen an.
+const SKY = [
+  [50, 6], [22, 9], [79, 7], [36, 15], [64, 16], [9, 20], [92, 19], [27, 27], [73, 26], [50, 21],
+  [15, 5], [86, 13], [43, 5], [58, 9], [4, 9], [96, 5], [31, 6], [69, 5], [18, 18], [82, 22],
+  [38, 24], [62, 25], [5, 32], [95, 31], [48, 30], [12, 28], [89, 27], [55, 27],
+];
 
 function cardParts(value) {
   const face = h('span', { class: 'face' });
@@ -39,7 +46,7 @@ export class BoardView {
 
   buildField() {
     this.towers = [0, 1, 2].map((t) => {
-      const el = h('div', { class: 'tower-slot', html: towerHtml(t) });
+      const el = h('div', { class: 'tower-slot', html: towerOnCloth(t) });
       el.style.setProperty('--x', 3 * t + 2);
       return el;
     });
@@ -53,6 +60,14 @@ export class BoardView {
       return el;
     });
     this.field.replaceChildren(...this.towers, ...this.cards);
+    this.stars = SKY.map(([x, y], i) => {
+      const el = h('i');
+      el.style.left = `${x}%`;
+      el.style.top = `${y}%`;
+      el.style.setProperty('--z', 0.8 + ((i * 5) % 4) * 0.2);
+      return el;
+    });
+    $('sky').replaceChildren(...this.stars);
     this.stock.replaceChildren(h('span', { class: 'pilecards' }), h('span', { class: 'count' }));
   }
 
@@ -100,6 +115,7 @@ export class BoardView {
     this.waste.replaceChildren();
     this.waste.removeAttribute('aria-label');
     this.setStock(0);
+    this.setStreak(0);
     this.towers.forEach((t) => t.classList.remove('won'));
   }
 
@@ -116,6 +132,7 @@ export class BoardView {
 
     next.cards.forEach((value, i) => this.setCard(i, value));
     this.setStock(next.stock);
+    this.setStreak(next.streak);
     next.towers.forEach((won, t) => this.towers[t].classList.toggle('won', won));
 
     const untouched = next.stock === 23 && next.cards.every((c) => c !== null);
@@ -133,6 +150,10 @@ export class BoardView {
     if (!gone) el.classList.toggle('up', up);
     el.disabled = !up;
     el.setAttribute('aria-label', up ? cardName(value) : 'Verdeckte Karte');
+  }
+
+  setStreak(streak) {
+    this.stars.forEach((el, i) => el.classList.toggle('lit', i < streak));
   }
 
   setStock(count) {
@@ -182,16 +203,15 @@ export class BoardView {
   celebrate({ index, points, towerBonus, clearBonus }) {
     this.pop(this.waste, `+${fmt(points)}`);
     const streak = points / 100;
-    this.magic.burst(this.cards[index].getBoundingClientRect(), { count: 7 + Math.min(streak, 12), colors: ['violet', 'gold'] });
-    setTimeout(() => this.magic.burst(this.waste.getBoundingClientRect(), { count: 4 + 2 * Math.min(streak, 12), power: 120 + 12 * Math.min(streak, 12) }), 200);
+    this.magic.burst(this.cards[index].getBoundingClientRect(), { count: 1 + Math.min(streak, 9) });
     if (towerBonus) {
       this.pop(this.towers[index], `+${fmt(towerBonus)}`, 'big');
-      this.magic.burst(this.towers[index].getBoundingClientRect(), { count: 70, power: 330, colors: ['gold', 'violet', 'gold', 'green'], size: 17 });
+      this.magic.burst(this.towers[index].getBoundingClientRect(), { count: 30, power: 330, size: 9 });
     }
     if (clearBonus) {
       setTimeout(() => {
         this.pop(this.field, `Alles abgeräumt! +${fmt(clearBonus)}`, 'big clear');
-        this.magic.burst(this.field.getBoundingClientRect(), { count: 130, power: 420, colors: ['gold', 'violet', 'green'], size: 18 });
+        this.magic.burst(this.field.getBoundingClientRect(), { count: 80, power: 460, size: 10 });
       }, 350);
     }
     if (towerBonus) {
