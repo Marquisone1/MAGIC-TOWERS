@@ -1,0 +1,13 @@
+{
+  "name": "Magic Towers",
+  "short_name": "Magic Towers",
+  "lang": "de",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a0f09",
+  "theme_color": "#1a0f09",
+  "icons": [
+    { "src": "/img/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/img/icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

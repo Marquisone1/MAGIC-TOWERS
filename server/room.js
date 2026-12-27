@@ -29,6 +29,7 @@ export class Room {
     this.ranking = null;
     this.timer = null;
     this.deadline = null;
+    this.duration = null;
     this.waitingForAnyone = false;
     this.lastActivity = Date.now();
     this.emptySince = Date.now();
@@ -194,6 +195,7 @@ export class Room {
     clearTimeout(this.timer);
     this.timer = null;
     this.phase = phase;
+    this.duration = duration;
     this.deadline = duration === null ? null : Date.now() + duration;
     if (next) {
       this.timer = setTimeout(next, duration);
@@ -298,6 +300,7 @@ export class Room {
       round: this.round,
       rounds: ROUNDS,
       remaining: this.deadline === null ? null : Math.max(0, this.deadline - Date.now()),
+      duration: this.duration,
       hostId: this.host?.id ?? null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,

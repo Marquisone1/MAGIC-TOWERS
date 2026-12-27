@@ -1,0 +1,26 @@
+[Unit]
+Description=Magic Towers
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=magic
+Group=magic
+WorkingDirectory=/opt/magic-towers
+ExecStart=/usr/bin/env node server/index.js
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=TRUST_PROXY=1
+Restart=always
+RestartSec=2
+
+# Der Dienst braucht keine Schreibrechte und keinen Zugriff auf andere Dateien.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

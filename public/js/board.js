@@ -1,0 +1,221 @@
+// Zeichnet das eigene Brett. Der Server schickt nach jedem Zug den ganzen
+// sichtbaren Stand; hier wird nur verglichen und animiert.
+import { $, calm, fmt, h } from './dom.js';
+import { cardName, faceHtml, isRed, towerSvg } from './graphics.js';
+
+// Position jeder Turmkarte: x in Kartenbreiten, Reihe von oben.
+const LAYOUT = [
+  ...[0, 1, 2].map((t) => [3 * t + 1.5, 0]),
+  ...[0, 1, 2, 3, 4, 5].map((j) => [3 * Math.floor(j / 2) + (j % 2) + 1, 1]),
+  ...Array.from({ length: 9 }, (_, i) => [i + 0.5, 2]),
+  ...Array.from({ length: 10 }, (_, i) => [i, 3]),
+];
+const DOWN = -1;
+
+function cardParts(value) {
+  const face = h('span', { class: 'face' });
+  if (value >= 0) setFace(face, value);
+  return h('span', { class: 'flip' }, h('span', { class: 'back' }), face);
+}
+
+function setFace(face, value) {
+  face.innerHTML = faceHtml(value);
+  face.classList.toggle('red', isRed(value));
+}
+
+export class BoardView {
+  constructor({ onPlay, onDraw, magic }) {
+    this.magic = magic;
+    this.onPlay = onPlay;
+    this.onDraw = onDraw;
+    this.field = $('field');
+    this.stock = $('stock');
+    this.waste = $('waste');
+    this.cards = [];
+    this.state = null;
+    this.buildField();
+    this.bindInput();
+  }
+
+  buildField() {
+    this.towers = [0, 1, 2].map((t) => {
+      const el = h('div', { class: 'tower-slot', html: towerSvg(t) });
+      el.style.setProperty('--x', 3 * t + 2);
+      return el;
+    });
+    this.cards = LAYOUT.map(([x, row], i) => {
+      const el = h('button', { class: 'card', type: 'button', 'data-i': i }, cardParts(DOWN));
+      el.style.setProperty('--x', x);
+      el.style.setProperty('--r', row);
+      el.style.setProperty('--n', i);
+      // Von Hand gelegt: jede Karte liegt eine Spur schief.
+      el.style.rotate = `${((i * 37) % 11 - 5) * 0.16}deg`;
+      return el;
+    });
+    this.field.replaceChildren(...this.towers, ...this.cards);
+    this.stock.replaceChildren(h('span', { class: 'pilecards' }), h('span', { class: 'count' }));
+  }
+
+  bindInput() {
+    // pointerdown statt click: reagiert ohne Verzögerung. click bleibt für die Tastatur.
+    this.field.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const i = this.cardAt(e);
+      if (i !== null) this.onPlay(i);
+    });
+    this.field.addEventListener('click', (e) => {
+      const card = e.detail === 0 && e.target.closest('.card');
+      if (card) this.onPlay(Number(card.dataset.i));
+    });
+    this.stock.addEventListener('pointerdown', (e) => { if (e.button === 0) this.draw(); });
+    this.stock.addEventListener('click', (e) => { if (e.detail === 0) this.draw(); });
+  }
+
+  /** Trifft auch knapp daneben: nimmt die nächste offene Karte im Umkreis. */
+  cardAt({ clientX, clientY }) {
+    let best = null;
+    let bestDistance = Infinity;
+    this.state?.cards.forEach((value, i) => {
+      if (value === null || value === DOWN) return;
+      const r = this.cards[i].getBoundingClientRect();
+      const dx = Math.max(r.left - clientX, 0, clientX - r.right);
+      const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
+      const distance = Math.hypot(dx, dy);
+      if (distance <= r.width * 0.3 && distance < bestDistance) [best, bestDistance] = [i, distance];
+    });
+    return best;
+  }
+
+  draw() {
+    // Ein versehentlicher Doppeltipp soll nicht zwei Karten kosten.
+    const now = performance.now();
+    if (now - (this.lastDraw ?? -1000) < 220) return;
+    this.lastDraw = now;
+    this.onDraw();
+  }
+
+  clear() {
+    this.state = null;
+    this.field.classList.add('empty');
+    this.waste.replaceChildren();
+    this.waste.removeAttribute('aria-label');
+    this.setStock(0);
+    this.towers.forEach((t) => t.classList.remove('won'));
+  }
+
+  update(next) {
+    const { event } = next;
+    const fresh = !this.state || !event;
+    this.state = next;
+    this.field.classList.remove('empty');
+
+    if (event?.kind === 'play' && !fresh) this.flyToWaste(event.index, next.waste);
+    else if (event?.kind === 'draw' && !fresh) this.drawToWaste(next.waste);
+    else this.waste.replaceChildren(this.wasteCard(next.waste));
+    this.waste.setAttribute('aria-label', `Ablage: ${cardName(next.waste)}`);
+
+    next.cards.forEach((value, i) => this.setCard(i, value));
+    this.setStock(next.stock);
+    next.towers.forEach((won, t) => this.towers[t].classList.toggle('won', won));
+
+    const untouched = next.stock === 23 && next.cards.every((c) => c !== null);
+    if (fresh && untouched) this.deal();
+    if (event?.kind === 'play') this.celebrate(event);
+  }
+
+  setCard(i, value) {
+    const el = this.cards[i];
+    const gone = value === null;
+    const up = !gone && value !== DOWN;
+    if (up && el.dataset.value !== String(value)) setFace(el.querySelector('.face'), value);
+    if (up) el.dataset.value = value;
+    el.classList.toggle('gone', gone);
+    if (!gone) el.classList.toggle('up', up);
+    el.disabled = !up;
+    el.setAttribute('aria-label', up ? cardName(value) : 'Verdeckte Karte');
+  }
+
+  setStock(count) {
+    this.stock.disabled = count === 0;
+    this.stock.dataset.layers = Math.min(3, Math.ceil(count / 8));
+    this.stock.querySelector('.count').textContent = count || (this.state ? 'leer' : '');
+    this.stock.setAttribute('aria-label', count ? `Ziehen, noch ${count} Karten` : 'Stapel leer');
+  }
+
+  wasteCard(value) {
+    return h('span', { class: 'card up' }, cardParts(value));
+  }
+
+  pushWaste(value, from, options) {
+    const el = this.wasteCard(value);
+    this.waste.append(el);
+    el.style.rotate = `${(Math.random() - 0.5) * 7}deg`;
+    while (this.waste.children.length > 4) this.waste.firstChild.remove();
+    if (calm.matches || !from.width) return el;
+    const to = el.getBoundingClientRect();
+    const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
+    el.animate([{ transform: start }, { transform: 'none' }], {
+      duration: 240, easing: 'cubic-bezier(.3,.8,.4,1)', ...options,
+    });
+    return el;
+  }
+
+  flyToWaste(index, value) {
+    this.pushWaste(value, this.cards[index].getBoundingClientRect());
+  }
+
+  drawToWaste(value) {
+    const el = this.pushWaste(value, this.stock.getBoundingClientRect(), { duration: 200 });
+    if (calm.matches) return;
+    el.querySelector('.flip').animate(
+      [{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0)' }], { duration: 200, easing: 'ease-out' });
+  }
+
+  deal() {
+    this.field.classList.remove('deal');
+    void this.field.offsetWidth;
+    this.field.classList.add('deal');
+    clearTimeout(this.dealTimer);
+    this.dealTimer = setTimeout(() => this.field.classList.remove('deal'), 900);
+  }
+
+  celebrate({ index, points, towerBonus, clearBonus }) {
+    this.pop(this.waste, `+${fmt(points)}`);
+    const streak = points / 100;
+    this.magic.burst(this.cards[index].getBoundingClientRect(), { count: 7 + Math.min(streak, 12), colors: ['violet', 'gold'] });
+    setTimeout(() => this.magic.burst(this.waste.getBoundingClientRect(), { count: 4 + 2 * Math.min(streak, 12), power: 120 + 12 * Math.min(streak, 12) }), 200);
+    if (towerBonus) {
+      this.pop(this.towers[index], `+${fmt(towerBonus)}`, 'big');
+      this.magic.burst(this.towers[index].getBoundingClientRect(), { count: 70, power: 330, colors: ['gold', 'violet', 'gold', 'green'], size: 17 });
+    }
+    if (clearBonus) {
+      setTimeout(() => {
+        this.pop(this.field, `Alles abgeräumt! +${fmt(clearBonus)}`, 'big clear');
+        this.magic.burst(this.field.getBoundingClientRect(), { count: 130, power: 420, colors: ['gold', 'violet', 'green'], size: 18 });
+      }, 350);
+    }
+    if (towerBonus) {
+      $('live').textContent = `Turm abgeräumt, ${fmt(towerBonus)} Punkte.`
+        + (clearBonus ? ` Alles abgeräumt, ${fmt(clearBonus)} Punkte extra.` : '');
+    }
+  }
+
+  pop(anchor, text, extra = '') {
+    if (!extra) document.querySelectorAll('.pop:not(.big)').forEach((old) => old.remove());
+    const rect = anchor.getBoundingClientRect();
+    const el = h('span', { class: `pop ${extra}`, 'aria-hidden': 'true' }, text);
+    el.style.left = `${Math.min(innerWidth - 60, Math.max(60, rect.left + rect.width / 2))}px`;
+    el.style.top = `${extra ? rect.top + rect.height * (extra.includes('clear') ? 0.68 : 0.35) : rect.top}px`;
+    document.body.append(el);
+    setTimeout(() => el.remove(), extra ? 1500 : 900);
+  }
+
+  reject(i) {
+    const el = this.cards[i];
+    if (!el || el.classList.contains('gone')) return;
+    el.classList.remove('nope');
+    void el.offsetWidth;
+    el.classList.add('nope');
+    setTimeout(() => el.classList.remove('nope'), 320);
+  }
+}
