@@ -13,9 +13,15 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+};
+// Alles andere fragt der Browser per ETag nach und ist nach einem Update sofort aktuell.
+const CACHE = {
+  '.woff2': 'public, max-age=31536000, immutable',
+  '.webp': 'public, max-age=86400',
 };
 
 const HEARTBEAT_MS = 10_000;
@@ -46,7 +52,7 @@ function loadStaticFiles() {
       body,
       type: MIME[extname(path)] ?? 'application/octet-stream',
       etag: `"${createHash('sha1').update(body).digest('base64url')}"`,
-      cache: extname(path) === '.woff2' ? 'public, max-age=31536000, immutable' : 'no-cache',
+      cache: CACHE[extname(path)] ?? 'no-cache',
     });
   }
   return files;

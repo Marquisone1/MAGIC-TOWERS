@@ -1,4 +1,4 @@
-"""Erzeugt die Tisch-Texturen (Holz, Filz) rechnerisch. Nur nötig, wenn man sie ändern will:
+"""Erzeugt die Holztextur der Tafeln rechnerisch. Nur nötig, wenn man sie ändern will:
    python3 tools/textures.py   (braucht numpy und Pillow)"""
 import os
 import numpy as np
@@ -57,20 +57,4 @@ def wood(size=1500, planks=8):
     img.save(os.path.join(OUT, 'wood.webp'), quality=66, method=6)
 
 
-def felt(size=320):
-    """Nahtlos kachelbar: Rauschen im Frequenzraum gefiltert."""
-    f = np.fft.fftfreq(size)
-    fx, fy = np.meshgrid(f, f)
-    r = np.sqrt(fx ** 2 + fy ** 2)
-    def band(lo, hi):
-        spec = np.fft.fft2(rng.standard_normal((size, size))) * np.exp(-(r / hi) ** 2) * (1 - np.exp(-(r / lo) ** 2))
-        n = np.real(np.fft.ifft2(spec))
-        return n / n.std()
-    v = .46 + band(.08, .32) * .085 + band(.01, .05) * .035
-    v += (rng.random((size, size)) > .994) * .14
-    rgb = ramp(v, [(0, (5, 20, 17)), (.5, (21, 62, 49)), (1, (62, 120, 92))])
-    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(os.path.join(OUT, 'felt.webp'), quality=70, method=6)
-
-
 wood()
-felt()

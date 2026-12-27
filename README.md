@@ -16,7 +16,8 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 | `server/game.js` | Spiellogik ohne Netzwerk: Türme, Zugprüfung, Punkte |
 | `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Wiedereinstieg |
 | `server/index.js` | Webserver und WebSockets |
-| `public/` | Oberfläche ohne Build-Schritt; Grafiken als SVG, Holz und Filz aus `tools/textures.py` |
+| `public/` | Oberfläche ohne Build-Schritt |
+| `tools/` | Zuschnitt der Bilder (`art.py`), Holztextur (`textures.py`); nur für neue Grafiken nötig |
 | `deploy/` | Vorlagen für systemd, Caddy und nginx |
 
 Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und der Nachziehstapel gehen nie an den Client, dort kommt nur „verdeckt“ und die Anzahl an. Räume liegen im Arbeitsspeicher: Ein Neustart beendet laufende Partien.
@@ -53,5 +54,7 @@ npm run e2e:edge
 | `HOST` | `0.0.0.0` | Adresse; hinter einem Proxy `127.0.0.1` |
 | `TRUST_PROXY` | – | `1`, wenn Caddy oder nginx davor steht |
 | `ROUND_SECONDS` | `180` | kürzere Runden zum Ausprobieren |
+
+Bilder: Hofkarten, Kartenrücken, Farbsteine, Türme, Tische und Titelbild sind für dieses Spiel mit einem KI-Bildgenerator (ElevenLabs) entstanden.
 
 Schriften: Grenze Gotisch und Alegreya Sans, beide SIL Open Font License (`public/fonts/`).

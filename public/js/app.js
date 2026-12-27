@@ -1,5 +1,5 @@
 import { $, fmt, h } from './dom.js';
-import { sceneHtml, suitSvg, towerSvg } from './graphics.js';
+import { preloadImages, suitSvg, towerHtml } from './graphics.js';
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
@@ -459,7 +459,7 @@ function podium(ranking) {
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
   return h('div', { class: 'podium', 'aria-hidden': 'true' }, order.map((r) =>
     h('div', { class: `step p${r.place}` },
-      h('div', { class: 'mast', html: towerSvg([1, 0, 2][r.place - 1], r.place === 1 ? 'won' : '') }),
+      h('div', { class: 'mast', html: towerHtml([1, 0, 2][r.place - 1], r.place === 1 ? 'won' : '') }),
       h('b', {}, r.name))));
 }
 
@@ -510,5 +510,5 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (spaceDraws(e)) e.preventDefault(); });
 
-document.querySelectorAll('.scene').forEach((el) => { el.innerHTML = sceneHtml(); });
 renderHand(null);
+preloadImages();

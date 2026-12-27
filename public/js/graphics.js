@@ -1,4 +1,5 @@
-// Eigene Grafiken: Farben, Hofkarten-Hüte und die drei Türme als SVG.
+// Kartenbilder. Jede Vorderseite hat zwei Fassungen, CSS zeigt je nach Kartengröße eine davon:
+// „classic“ wie ein echtes Blatt, „jumbo“ mit riesigem Wert für schmale Handykarten.
 
 export const SUITS = ['Herz', 'Karo', 'Pik', 'Kreuz'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'B', 'D', 'K'];
@@ -11,73 +12,95 @@ const SUIT_PATHS = [
   'M50 5a22 22 0 0 1 17 36 22 22 0 1 1-12 34c1 9 5 15 12 20H33c7-5 11-11 12-20a22 22 0 1 1-12-34A22 22 0 0 1 50 5Z',
 ];
 
-// Bube trägt Federkappe, Dame Diadem, König Krone.
-const HATS = {
-  B: '<path d="M18 40C22 20 44 10 70 18l12 22Z"/><path d="M62 20C70 4 88 0 98 4 90 8 84 20 76 26Z"/>',
-  D: '<path d="M14 40 20 20l15 9L50 6l15 23 15-9 6 20Z"/><circle cx="20" cy="15" r="5"/><circle cx="80" cy="15" r="5"/>',
-  K: '<path d="M8 40V8l21 14L50 0l21 22L92 8v32Z"/>',
+// Farbzeichen im Kartenfeld 100 × 140: linke/rechte Spalte, Mitte.
+const L = 38.5, M = 50, R = 61.5;
+const pair = (y) => [[L, y], [R, y]];
+const PIPS = {
+  2: [[M, 25], [M, 115]],
+  3: [[M, 25], [M, 70], [M, 115]],
+  4: [...pair(25), ...pair(115)],
+  5: [...pair(25), [M, 70], ...pair(115)],
+  6: [...pair(25), ...pair(70), ...pair(115)],
+  7: [...pair(25), [M, 47.5], ...pair(70), ...pair(115)],
+  8: [...pair(25), [M, 47.5], ...pair(70), [M, 92.5], ...pair(115)],
+  9: [...pair(23), ...pair(54.3), [M, 70], ...pair(85.7), ...pair(117)],
+  10: [...pair(23), [M, 38.6], ...pair(54.3), ...pair(85.7), [M, 101.4], ...pair(117)],
 };
 
 export const rankLabel = (card) => RANKS[card % 13];
+const suitOf = (card) => Math.floor(card / 13);
+export const isRed = (card) => card < 26;
 
 export function cardName(card) {
   const rank = rankLabel(card);
-  return `${SUITS[Math.floor(card / 13)]} ${RANK_NAMES[rank] ?? rank}`;
+  return `${SUITS[suitOf(card)]} ${RANK_NAMES[rank] ?? rank}`;
 }
 
 export const suitSvg = (suit) =>
   `<svg class="suit" viewBox="0 0 100 100" aria-hidden="true"><path d="${SUIT_PATHS[suit]}"/></svg>`;
 
-/** Inhalt der Vorderseite. Nur feste Texte, keine Nutzereingaben. */
-export function faceHtml(card) {
+// Verlauf und Goldrand kommen aus den <defs> in index.html.
+const pip = (suit, x, y, size) =>
+  `<g transform="translate(${x} ${y}) scale(${size / 100}) rotate(${y > 71 ? 180 : 0}) translate(-50 -50)"><path class="pip" d="${SUIT_PATHS[suit]}"/></g>`;
+
+const courtUrl = (card) => `/img/court-${suitOf(card)}-${rankLabel(card)}.webp`;
+const isCourt = (card) => card % 13 > 9;
+
+function classic(card) {
+  const suit = suitOf(card);
   const rank = rankLabel(card);
-  const hat = HATS[rank]
-    ? `<svg class="hat" viewBox="0 0 100 40" aria-hidden="true">${HATS[rank]}</svg>` : '';
-  return `<b class="rank">${rank}</b><span class="pip">${hat}${suitSvg(Math.floor(card / 13))}</span>`;
+  const wide = rank === '10' ? ' textLength="24" lengthAdjust="spacingAndGlyphs"' : '';
+  const corner = `<text x="17" y="34" text-anchor="middle"${wide}>${rank}</text>
+    <svg x="8" y="39" width="18" height="18" viewBox="0 0 100 100"><path d="${SUIT_PATHS[suit]}"/></svg>`;
+  let art;
+  if (isCourt(card)) {
+    // Gemälde bis zum Rand, der Wert sitzt auf Pergamentecken.
+    const tab = '<path class="tab" d="M4 4h27v50a7 7 0 0 1-7 7H4Z"/>';
+    art = `<image href="${courtUrl(card)}" x="4" y="4" width="92" height="132" preserveAspectRatio="xMidYMid slice"/>
+      <rect class="frame" x="4" y="4" width="92" height="132"/>
+      ${tab}<g transform="rotate(180 50 70)">${tab}</g>`;
+  } else if (rank === 'A') {
+    art = `<path class="rays" d="${rays()}"/><image href="/img/gem-${suit}.webp" x="22" y="42" width="56" height="56"/>`;
+  } else {
+    art = PIPS[rank].map(([x, y]) => pip(suit, x, y, 21)).join('');
+  }
+  return `<svg class="classic" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
+    ${art}<g class="corner">${corner}</g><g class="corner" transform="rotate(180 50 70)">${corner}</g></svg>`;
 }
 
-export const isRed = (card) => card < 26;
-
-const WINDOW = 'v-16a9 9 0 0 1 18 0v16Z';
-const win = (x, y) => `<path class="win" d="M${x - 9} ${y}${WINDOW}"/>`;
-
-const TOWERS = [
-  // Zinnenturm
-  `<path class="stone" d="M54 96h92l8 204H46Z"/><path class="shade" d="M112 96h34l8 204h-38Z"/>
-   <path class="stone" d="M40 58h22v14h16V58h20v14h16V58h20v14h8V58h18v40H40Z"/><path class="shade" d="M40 92h120v9H40Z"/>
-   ${win(82, 150)}${win(116, 200)}${win(82, 250)}`,
-  // Spitzturm
-  `<path class="stone" d="M60 112h80l7 188H53Z"/><path class="shade" d="M110 112h30l7 188h-34Z"/>
-   <path class="roof" d="M100 22c10 38 28 66 56 92H44c28-26 46-54 56-92Z"/><path class="roofshade" d="M100 22c10 38 28 66 56 92h-40c-2-32-8-62-16-92Z"/>
-   ${win(100, 160)}${win(84, 212)}${win(116, 258)}`,
-  // Kuppelturm
-  `<path class="stone" d="M56 112h88l7 188H49Z"/><path class="shade" d="M112 112h32l7 188h-36Z"/>
-   <path class="roof" d="M100 30c4 14 48 24 48 54 0 12-6 18-10 20H62c-4-2-10-8-10-20 0-30 44-40 48-54Z"/><path class="roofshade" d="M100 30c4 14 48 24 48 54 0 12-6 18-10 20h-24c6-26 0-50-14-74Z"/>
-   <path class="stone" d="M44 102h112v12H44Z"/>
-   ${win(118, 158)}${win(84, 206)}${win(114, 254)}`,
-];
-const FLAG_Y = [60, 24, 32];
-
-export function towerSvg(index, extraClass = '') {
-  const y = FLAG_Y[index];
-  return `<svg class="tower t${index} ${extraClass}" viewBox="30 -26 140 326" aria-hidden="true">
-    <g class="flag"><path class="pole" d="M98.5 ${y}V${y - 46}h3V${y}Z"/><path class="cloth" d="M101 ${y - 45}h40l-10 11 10 11h-40Z"/></g>
-    ${TOWERS[index]}</svg>`;
+function rays() {
+  let d = '';
+  for (let i = 0; i < 32; i++) {
+    if (Math.abs((i % 16) - 3) < 3) continue; // Platz für die Eckzeichen
+    const a = (i * Math.PI) / 16;
+    const r = i % 2 ? 37 : 43;
+    d += `M${(50 + 31 * Math.cos(a)).toFixed(1)} ${(70 + 31 * Math.sin(a)).toFixed(1)}L${(50 + r * Math.cos(a)).toFixed(1)} ${(70 + r * Math.sin(a)).toFixed(1)}`;
+  }
+  return d;
 }
 
-const fir = (x, y, size) => `<path d="M${x} ${y - 5.2 * size}l${size} ${1.7 * size}h${-0.45 * size}l${0.9 * size} ${1.6 * size}h${-0.5 * size}l${1.1 * size} ${1.9 * size}h${-4.1 * size}l${1.1 * size} ${-1.9 * size}h${-0.5 * size}l${0.9 * size} ${-1.6 * size}h${-0.45 * size}Z"/>`;
-const firs = (list) => list.map(([x, y, size]) => fir(x, y, size)).join('');
+function jumbo(card) {
+  const suit = suitOf(card);
+  const picture = isCourt(card)
+    ? `<img src="${courtUrl(card)}" alt="" draggable="false">`
+    : `<img class="gem" src="/img/gem-${suit}.webp" alt="" draggable="false">`;
+  return `<span class="jumbo"><span class="top"><b>${rankLabel(card)}</b>${suitSvg(suit)}</span><span class="pic">${picture}</span></span>`;
+}
 
-/** Nächtlicher Zauberwald hinter Start und Lobby. */
-export function sceneHtml() {
-  return `<span class="moon"></span>
-    <svg class="wood far" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMax slice">
-      <path d="M0 250C180 190 330 200 520 240s420 30 680-30v190H0Z"/>
-      ${firs([[60, 262, 24], [150, 240, 32], [250, 232, 22], [330, 230, 30], [860, 262, 26], [950, 262, 34], [1050, 250, 24], [1140, 240, 32], [440, 240, 18], [770, 262, 18]])}</svg>
-    <span class="mist"></span>
-    <div class="trio">${towerSvg(0, 'won')}${towerSvg(1, 'won')}${towerSvg(2, 'won')}</div>
-    <svg class="wood near" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMax slice">
-      <path d="M0 330c220-50 420-30 640 0s380 10 560-30v100H0Z"/>
-      ${firs([[30, 346, 40], [130, 336, 28], [230, 330, 36], [330, 330, 24], [880, 350, 26], [980, 344, 38], [1085, 336, 28], [1180, 326, 42]])}</svg>
-    <span class="mist two"></span>`;
+/** Inhalt der Vorderseite. Nur feste Texte, keine Nutzereingaben. */
+export const faceHtml = (card) => classic(card) + jumbo(card);
+
+export const towerHtml = (index, extraClass = '') =>
+  `<img class="tower t${index} ${extraClass}" src="/img/tower-${index}.webp" alt="" draggable="false">`;
+
+/** Alles vorab laden, damit beim Aufdecken nichts nachlädt. */
+export function preloadImages() {
+  const names = ['back', 'paper', 'tower-0', 'tower-1', 'tower-2'];
+  for (let suit = 0; suit < 4; suit++) names.push(`gem-${suit}`, `court-${suit}-B`, `court-${suit}-D`, `court-${suit}-K`);
+  preloadImages.kept = names.map((name) => {
+    const img = new Image();
+    img.src = `/img/${name}.webp`;
+    img.decode?.().catch(() => {});
+    return img;
+  });
 }

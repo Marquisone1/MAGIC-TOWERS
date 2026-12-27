@@ -1,7 +1,7 @@
 // Zeichnet das eigene Brett. Der Server schickt nach jedem Zug den ganzen
 // sichtbaren Stand; hier wird nur verglichen und animiert.
 import { $, calm, fmt, h } from './dom.js';
-import { cardName, faceHtml, isRed, towerSvg } from './graphics.js';
+import { cardName, faceHtml, isRed, towerHtml } from './graphics.js';
 
 // Position jeder Turmkarte: x in Kartenbreiten, Reihe von oben.
 const LAYOUT = [
@@ -39,7 +39,7 @@ export class BoardView {
 
   buildField() {
     this.towers = [0, 1, 2].map((t) => {
-      const el = h('div', { class: 'tower-slot', html: towerSvg(t) });
+      const el = h('div', { class: 'tower-slot', html: towerHtml(t) });
       el.style.setProperty('--x', 3 * t + 2);
       return el;
     });
