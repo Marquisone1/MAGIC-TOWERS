@@ -15,9 +15,10 @@ function client(room, name) {
 }
 
 /** Raum mit gestarteter Partie; `finish(points)` beendet die laufende Runde mit diesen Rundenpunkten. */
-function game(count) {
+function game(count, rounds = ROUNDS) {
   const room = new Room('1234');
   const clients = NAMES.slice(0, count).map((n) => client(room, n));
+  room.setRounds(clients[0].player, rounds);
   room.start(clients[0].player);
   mock.timers.tick(COUNTDOWN);
   const finish = (points = {}) => {
@@ -55,6 +56,23 @@ test('Zu sechst: alle bis Runde 7, dann 4, 3 und im Finale 2', () => {
   assert.equal(g.room.phase, 'gameEnd');
   assert.deepEqual(g.room.ranking.map((r) => [r.name, r.place, r.out, r.rounds.length]),
     [['Anna', 1, null, 10], ['Ben', 2, null, 10], ['Cem', 3, 9, 9], ['Dora', 4, 8, 8], ['Eva', 5, 7, 7], ['Finn', 6, 7, 7]]);
+});
+
+test('Kurze Partie: der Totenkopf kommt nach Runde 2, 3 und 4', () => {
+  const g = game(6, 5);
+  const played = [];
+  for (let round = 1; round <= 5; round++) {
+    assert.equal(g.room.cut, { 2: 4, 3: 3, 4: 2 }[round] ?? null);
+    played.push(g.room.players.filter((p) => p.board).length);
+    g.finish({ Anna: 600, Ben: 500, Cem: 400, Dora: 300, Eva: 200, Finn: 100 });
+    if (round < 5) g.next();
+  }
+  assert.deepEqual(played, [6, 6, 4, 3, 2]);
+  assert.equal(g.room.phase, 'gameEnd');
+  assert.deepEqual(g.room.ranking.map((r) => [r.name, r.place, r.out]),
+    [['Anna', 1, null], ['Ben', 2, null], ['Cem', 3, 4], ['Dora', 4, 3], ['Eva', 5, 2], ['Finn', 6, 2]]);
+  // Was beim Ausscheiden bis zum letzten sicheren Platz fehlte.
+  assert.deepEqual(g.room.players.map((p) => p.feats.missed), [null, null, 400, 300, 200, 400]);
 });
 
 for (const [count, expected] of [[5, [5, 4, 3, 2]], [4, [4, 4, 3, 2]], [3, [3, 3, 3, 2]], [2, [2, 2, 2, 2]]]) {

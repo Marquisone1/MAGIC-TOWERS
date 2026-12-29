@@ -3,13 +3,16 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Board, STOCK_SIZE, TABLEAU_SIZE, TEMPO } from './game.js';
 import { solvableDeck } from './solver.js';
+import { computeAwards, newFeats, noteCard, noteRound } from './awards.js';
 import { BOT_NAMES, DRAW, LEVELS, chooseMove, thinkTime } from './bot.js';
 
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
-export const ROUNDS = 10;
-/** Der Totenkopf: wie viele nach dieser Runde höchstens übrig bleiben. Der Rest schaut zu. */
-export const SURVIVORS = { 7: 4, 8: 3, 9: 2 };
+/** Partielängen zur Auswahl, in Runden. */
+export const ROUND_COUNTS = [5, 10];
+export const ROUNDS = 10; // Voreinstellung
+/** Der Totenkopf: wie viele höchstens übrig bleiben, wenn danach noch so viele Runden kommen. Der Rest schaut zu. */
+export const SURVIVORS = { 3: 4, 2: 3, 1: 2 };
 
 /** Für alle, die keinen Namen eingeben. Keiner davon heißt wie ein Bot. */
 export const CASTLE_NAMES = ['Adalbert', 'Adelheid', 'Brunhilde', 'Dietrich', 'Eberhard', 'Edeltraud', 'Gerlinde', 'Gottfried',
@@ -42,7 +45,10 @@ export class Room {
     this.ownerId = null;
     this.phase = 'lobby'; // lobby | countdown | playing | roundEnd | gameEnd
     this.round = 0;
+    this.rounds = ROUNDS; // Länge der laufenden Partie
+    this.nextRounds = ROUNDS; // gewählt für die nächste
     this.ranking = null;
+    this.awards = null;
     this.cut = null; // Totenkopfrunde: so viele kommen weiter
     this.roundStart = 0;
     this.timeline = null; // Punkteverlauf der letzten Runde, siehe buildTimeline()
@@ -111,6 +117,7 @@ export class Room {
       clock: 0, // Bots: eigene Uhr, damit schnelles Vorspulen ihnen kein Tempo schenkt
       board: null,
       points: [],
+      feats: newFeats(),
     };
     this.players.push(player);
     if (!bot) this.ownerId ??= player.id;
@@ -144,10 +151,19 @@ export class Room {
 
   /** Rundenzeit für die nächste Partie. Liefert einen Fehlercode oder null. */
   setTime(player, time) {
+    return this.setup(player, this.roundTimes.includes(time), () => { this.timing.round = time; });
+  }
+
+  /** Rundenzahl für die nächste Partie. Liefert einen Fehlercode oder null. */
+  setRounds(player, rounds) {
+    return this.setup(player, ROUND_COUNTS.includes(rounds), () => { this.nextRounds = rounds; });
+  }
+
+  setup(player, offered, change) {
     if (this.phase !== 'lobby' && this.phase !== 'gameEnd') return 'running';
-    if (player !== this.host) return 'timeByHost';
-    if (!this.roundTimes.includes(time)) return null;
-    this.timing.round = time;
+    if (player !== this.host) return 'setupByHost';
+    if (!offered) return null;
+    change();
     this.touch();
     this.broadcast();
     return null;
@@ -221,10 +237,12 @@ export class Room {
     for (const p of this.players) {
       p.total = 0;
       p.rounds = [];
+      p.feats = newFeats();
       p.out = null;
       p.watching = null;
     }
     this.round = 0;
+    this.rounds = this.nextRounds;
     this.startCountdown();
   }
 
@@ -232,8 +250,9 @@ export class Room {
     this.waitingForAnyone = false;
     this.round += 1;
     this.ranking = null;
+    this.awards = null;
     this.timeline = null;
-    const keep = SURVIVORS[this.round];
+    const keep = SURVIVORS[this.rounds - this.round];
     this.cut = keep && this.alive.length > keep ? keep : null;
     for (const p of this.players) {
       p.ready = false;
@@ -280,11 +299,19 @@ export class Room {
       p.rounds.push(p.board.score);
       p.total += p.board.score;
     }
-    if (this.cut) for (const p of this.standing((q) => q.total).slice(this.cut)) p.out = this.round;
+    const played = this.standing((p) => p.total);
+    const line = this.cut && played[this.cut - 1].total; // so viel hätte zum Weiterkommen gereicht
+    played.forEach((p, i) => {
+      const gone = this.cut !== null && i >= this.cut;
+      noteRound(p.feats, p.board.cardsLeft, gone ? line - p.total : null);
+      if (gone) p.out = this.round;
+    });
     this.ranking = this.computeRanking();
     this.timeline = this.buildTimeline();
-    if (this.round >= ROUNDS) this.setPhase('gameEnd');
-    else this.setPhase('roundEnd', this.timing.roundPause, () => this.nextRound());
+    if (this.round >= this.rounds) {
+      this.awards = computeAwards(this.players, this.ranking);
+      this.setPhase('gameEnd');
+    } else this.setPhase('roundEnd', this.timing.roundPause, () => this.nextRound());
   }
 
   nextRound() {
@@ -419,6 +446,7 @@ export class Room {
       // Wird die Serveruhr zurückgestellt, läuft der Verlauf trotzdem nie rückwärts.
       const time = Math.max(player.points.at(-1)?.[0] ?? 0, this.roundTime());
       player.points.push([time, player.board.score, mark]);
+      noteCard(player.feats, event, player.board.streak, Math.min(this.timing.round, this.timeOf(player) - this.roundStart));
       this.afterMove(player, event);
     } else if (player.board.tableau[index] != null) {
       // Doppeltipp auf eine schon gespielte Karte ist kein Fehler, den man sehen muss.
@@ -482,7 +510,9 @@ export class Room {
       code: this.code,
       phase: this.phase,
       round: this.round,
-      rounds: ROUNDS,
+      rounds: this.rounds,
+      nextRounds: this.nextRounds,
+      roundCounts: ROUND_COUNTS,
       remaining: this.deadline === null ? null : Math.max(0, this.deadline - Date.now()),
       duration: this.duration,
       roundTime: this.timing.round,
@@ -492,6 +522,7 @@ export class Room {
       maxPlayers: MAX_PLAYERS,
       cut: this.cut,
       ranking: this.ranking,
+      awards: this.awards,
       timeline: this.timeline,
       players: this.players.map((p) => ({
         id: p.id,

@@ -25,7 +25,7 @@
     <div class="scene" aria-hidden="true"></div>
     <div class="panel">
       <h1>Magic Towers</h1>
-      <p class="lead">Gleiche Karten, zehn Runden, alle gleichzeitig. Wer räumt seine Türme am besten ab?</p>
+      <p class="lead">Gleiche Karten, fünf oder zehn Runden, alle gleichzeitig. Wer räumt seine Türme am besten ab?</p>
       <p id="home-error" class="error" role="alert" hidden></p>
       <button id="btn-seat" class="btn primary wide" type="button" hidden></button>
       <form id="form-name" autocomplete="off">
@@ -63,7 +63,7 @@
         <button class="link" type="button" data-bot="mittel">mittel</button>
         <button class="link" type="button" data-bot="schwer">schwer</button>
       </div>
-      <div id="lobby-time"></div>
+      <div id="lobby-setup"></div>
       <p id="lobby-error" class="error" role="alert" hidden></p>
       <button id="btn-start" class="btn primary wide" type="button">Partie starten</button>
       <p id="lobby-hint" class="hint"></p>
@@ -117,7 +117,7 @@
 
   <dialog id="rules">
     <h2 tabindex="-1" autofocus>So wird gespielt</h2>
-    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat zehn Runden. Eine Runde dauert höchstens zwei Minuten; wer den Raum leitet, kann das vor der Partie ändern.</p>
+    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat zehn Runden, eine kurze fünf. Eine Runde dauert höchstens zwei Minuten. Beides stellt vor der Partie ein, wer den Raum leitet.</p>
     <ul>
       <li>Tippe auf eine offene Karte, die genau <b>eins höher oder niedriger</b> ist als eine deiner Ablagekarten. Die Farbe ist egal.</li>
       <li>Es geht im Kreis: König, Ass, 2.</li>
@@ -142,7 +142,10 @@
       <li>Nach <b>Runde 8</b> fliegt der Vierte, nach <b>Runde 9</b> der Dritte.</li>
       <li><b>Runde 10</b> ist das Finale zu zweit.</li>
     </ul>
+    <p>In der kurzen Partie kommt er schon nach Runde 2, 3 und 4, und Runde 5 ist das Finale.</p>
     <p>Wer raus ist, schaut den anderen live zu. Wer das Spiel verlassen hat, fliegt zuerst.</p>
+    <h3>Auszeichnungen</h3>
+    <p>Am Ende gibt es bis zu fünf Wappen, zum Beispiel für die längste Serie, den schnellsten Turm, die größte Aufholjagd oder das knappste Aus. Die Auswahl fällt so, dass möglichst viele eines bekommen, auch weiter hinten. Punkte bringen sie nicht.</p>
     <p>Töne und Musik schaltest du einzeln im Menü oder in der Lobby aus.</p>
     <form method="dialog"><button class="btn primary wide">Alles klar</button></form>
   </dialog>

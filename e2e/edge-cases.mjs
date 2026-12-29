@@ -230,12 +230,14 @@ async function sheets() {
             return { id, name, place: 1, rounds, total: score * rounds.length, cleared: false };
           }).sort((a, b) => b.total - a.total);
           const room = {
-            t: 'room', code: '1234', round: final ? 10 : 9, rounds: 10, duration: 120_000, roundTime: 120_000, roundTimes: [60_000, 120_000], hostId: 'p0', minPlayers: 2, maxPlayers: 6,
+            t: 'room', code: '1234', round: final ? 10 : 9, rounds: 10, duration: 120_000, roundTime: 120_000, roundTimes: [60_000, 75_000, 90_000, 105_000, 120_000], nextRounds: 10, roundCounts: [5, 10], hostId: 'p0', minPlayers: 2, maxPlayers: 6,
             players: players.map(({ id, name }) => ({ id, name, connected: true, ready: false, score: 0, roundScore: 0, streak: 0, cardsLeft: 9, stockLeft: 0, towers: [false, false, false], finished: 'stuck' })),
           };
+          const awards = [{ kind: 'streak', ids: players.slice(1).map(({ id }) => id), value: 28 }, { kind: 'tower', ids: ['p0'], value: 59_600 },
+            { kind: 'comeback', ids: ['p1'], from: 6, to: 1 }, count === 6 ? { kind: 'missed', ids: ['p1'], value: 128_400 } : { kind: 'close', ids: ['p1'], value: 10 }, { kind: 'calm', ids: ['p0'], value: 12_345 }];
           say({ ...room, phase: 'playing', remaining: 1000, ranking: null, timeline: null });
           await page.waitForSelector('#results', { state: 'hidden' });
-          say({ ...room, phase: final ? 'gameEnd' : 'roundEnd', remaining: final ? null : 25_000, ranking, timeline: { duration: 180_000, elapsed: 180_000, players } });
+          say({ ...room, phase: final ? 'gameEnd' : 'roundEnd', remaining: final ? null : 25_000, ranking, awards: final ? awards : null, timeline: { duration: 180_000, elapsed: 180_000, players } });
           await page.waitForSelector('.chart[data-state]');
           await page.click('.chart');
           const view = await readChart(page);
@@ -515,31 +517,45 @@ async function times() {
   const a = await enter('Anna', { width: 320, height: 568 }, '/');
   const b = await enter('Ben', { width: 740, height: 340 }, new URL(a.url()).pathname);
   const room = server.rooms.get(new URL(a.url()).pathname.slice(-4));
-  const chosen = () => a.locator('.times [aria-pressed="true"]:visible').textContent();
+  const chosen = () => a.locator('[data-setup="time"] [aria-pressed="true"]:visible').textContent();
   assert.equal(await chosen(), '2:00');
-  await a.click('#lobby [data-time="60000"]');
-  await b.waitForFunction(() => document.querySelector('#lobby .times b').textContent === '1:00 Minuten');
-  await a.waitForFunction(() => document.querySelector('#lobby [data-time="60000"]').getAttribute('aria-pressed') === 'true');
+  await a.click('#lobby [data-value="5"]');
+  await b.waitForFunction(() => document.querySelector('#lobby [data-setup="rounds"] b').textContent === '5');
+  await a.click('#lobby [data-value="60000"]');
+  await b.waitForFunction(() => document.querySelector('#lobby [data-setup="time"] b').textContent === '1:00 Minuten');
+  await a.waitForFunction(() => document.querySelector('#lobby [data-value="60000"]').getAttribute('aria-pressed') === 'true');
   assert.equal(await chosen(), '1:00');
-  assert.equal(await b.locator('.times button:visible').count(), 0, 'nur der Host wählt');
+  assert.equal(await b.locator('.choice button:visible').count(), 0, 'nur der Host wählt');
   await a.click('#btn-start');
   await ready(a);
   assert.match(await a.textContent('#clock'), /^(1:00|0:5\d)$/);
+  assert.equal(await a.textContent('#round-label'), 'Runde 1 von 5');
 
   // Vor der Revanche lässt sich die Zeit wieder ändern.
-  room.round = 10;
+  room.round = 5;
+  const [anna, ben] = room.players;
+  Object.assign(anna.feats, { streak: 14, tower: 23_400 });
+  Object.assign(ben.feats, { streak: 9, tower: 41_000, triple: 31, close: 3 });
   room.endRound();
-  await a.click('#results [data-time="90000"]');
-  await b.waitForFunction(() => document.querySelector('#results .times b')?.textContent === '1:30 Minuten');
+  await a.waitForSelector('.honours li');
+  const honours = (page) => page.$$eval('.honours li', (list) => list.map((el) => el.textContent.replace(/\s+/g, ' ')));
+  assert.deepEqual(await honours(a), ['Längste Serie 14 KartenDu', 'Schnellster Turm nach 23 SekundenDu', 'Flinkste Hand 31 Karten dreifachBen', 'Knapp daneben 3-mal fast alles wegBen']);
+  await b.waitForSelector('.honours li');
+  assert.match((await honours(b))[0], /Anna$/);
+  await a.click('#results [data-value="10"]');
+  await b.waitForFunction(() => document.querySelector('#results [data-setup="rounds"] b')?.textContent === '10');
+  await a.click('#results [data-value="90000"]');
+  await b.waitForFunction(() => document.querySelector('#results [data-setup="time"] b')?.textContent === '1:30 Minuten');
   for (const [page, name] of [[a, 'host'], [b, 'gast']]) {
-    await page.locator('#results .times').scrollIntoViewIfNeeded();
+    await page.locator('#results .setup').scrollIntoViewIfNeeded();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.screenshot({ path: `${SHOTS}zeit-${name}.png` });
   }
   await a.click('#btn-ready:not(:disabled)');
   await b.click('#btn-ready:not(:disabled)');
   await b.waitForFunction(() => /^1:(30|2\d)$/.test(document.querySelector('#clock').textContent));
-  log('Rundenzeit: Host wählt in der Lobby und vor der Revanche, alle sehen und bekommen sie');
+  assert.equal(await b.textContent('#round-label'), 'Runde 1 von 10');
+  log('Auszeichnungen stehen auf der Rangliste, Rundenzahl und Rundenzeit: Host wählt in der Lobby und vor der Revanche, alle sehen und bekommen sie');
 }
 
 async function mood() {

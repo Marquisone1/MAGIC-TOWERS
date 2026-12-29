@@ -1,5 +1,5 @@
 import { $, fmt, h } from './dom.js';
-import { preloadImages, skull, suitSvg, tally, towerOnPaper } from './graphics.js';
+import { crest, preloadImages, skull, suitSvg, tally, towerOnPaper } from './graphics.js';
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
@@ -48,7 +48,6 @@ let resultsTimer = null;
 let resultsKey = null;
 let held = false; // Ergebnis eben erst erschienen: Tippen zählt noch nicht
 let chart = null;
-const SKULLS = 7; // ab dieser Runde wird es ernst
 let watched = null; // wem ich zuschaue, seit mich der Totenkopf geholt hat
 
 const sound = new Sound();
@@ -247,6 +246,8 @@ $('btn-other').addEventListener('click', () => {
 
 const self = () => room.players.find((p) => p.id === me);
 const spectating = () => Boolean(room && self()?.out);
+/** Kurze Partien überspringen den ruhigen Anfang: Wetter und Musik enden immer im Gewitter. */
+const act = () => room.round + MOODS.length - 1 - room.rounds;
 const canMove = () => room?.phase === 'playing' && !spectating();
 const isHost = () => room.hostId === me;
 
@@ -270,8 +271,8 @@ function render(before) {
   $('game').classList.toggle('spectating', spectating());
   renderNote();
   renderResults(before);
-  world.setRound(room.phase === 'gameEnd' ? 0 : room.round);
-  sound.loop('music', room.round >= SKULLS && room.phase !== 'gameEnd' ? 'dread' : 'night');
+  world.setRound(room.phase === 'gameEnd' ? 0 : act());
+  sound.loop('music', room.rounds - room.round <= 3 && room.phase !== 'gameEnd' ? 'dread' : 'night');
   if (room.phase === 'playing') ticker.add(whatHappened(before, room, me));
   else ticker.clear();
   renderGap();
@@ -289,28 +290,36 @@ function renderGap() {
 
 const minutes = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`;
 
-/** Rundenzeit: Wer den Raum leitet, wählt; die anderen sehen, was gilt. */
-function timePicker() {
-  return h('div', { class: 'times', role: 'group', 'aria-label': 'Zeit je Runde' },
-    h('span', {}, 'Rundenzeit:'), h('b', {}),
-    h('div', {}, room.roundTimes.map((time) => h('button', { class: 'link', type: 'button', 'data-time': time,
-      onclick: () => net.send('setTime', { time }) }, minutes(time)))));
+/** Rundenzahl und Rundenzeit: Wer den Raum leitet, wählt; die anderen sehen, was gilt. */
+const SETUP = {
+  rounds: { label: 'Runden:', about: 'Runden je Partie', now: () => room.nextRounds, all: () => room.roundCounts, button: String, text: String,
+    choose: (rounds) => net.send('setRounds', { rounds }) },
+  time: { label: 'Rundenzeit:', about: 'Zeit je Runde', now: () => room.roundTime, all: () => room.roundTimes, button: minutes, text: (ms) => `${minutes(ms)} Minuten`,
+    choose: (time) => net.send('setTime', { time }) },
+};
+
+function setupPicker() {
+  return h('div', { class: 'setup' }, Object.entries(SETUP).map(([what, { label, about, all, button, choose }]) =>
+    h('div', { class: 'choice', role: 'group', 'aria-label': about, 'data-setup': what },
+      h('span', {}, label), h('b', {}),
+      h('div', {}, all().map((value) => h('button', { class: 'link', type: 'button', 'data-value': value, onclick: () => choose(value) }, button(value)))))));
 }
 
-function updateTimes() {
-  for (const el of document.querySelectorAll('.times')) {
+function updateSetup() {
+  for (const el of document.querySelectorAll('.choice')) {
+    const { now, text } = SETUP[el.dataset.setup];
     el.querySelector('b').hidden = isHost();
-    el.querySelector('b').textContent = `${minutes(room.roundTime)} Minuten`;
+    el.querySelector('b').textContent = text(now());
     for (const button of el.querySelectorAll('button')) {
       button.hidden = !isHost();
-      button.setAttribute('aria-pressed', Number(button.dataset.time) === room.roundTime);
+      button.setAttribute('aria-pressed', Number(button.dataset.value) === now());
     }
   }
 }
 
 function renderLobby() {
-  if (!$('lobby-time').hasChildNodes()) $('lobby-time').append(timePicker());
-  updateTimes();
+  if (!$('lobby-setup').hasChildNodes()) $('lobby-setup').append(setupPicker());
+  updateSetup();
   const cards = [...room.code].map((digit, i) =>
     h('span', { class: `digit ${i < 2 ? 'red' : ''}`, 'aria-hidden': 'true' },
       h('b', {}, digit), h('span', { html: suitSvg(i) })));
@@ -479,7 +488,7 @@ function tickClock() {
       el.dataset.text = `${room.round}-${text}`;
       if (running) el.querySelector('b').replaceWith(h('b', {}, text)); // nur die Zahl wechselt
       else el.replaceChildren(h('span', {}, room.round === room.rounds ? 'Finale' : `Runde ${room.round}`), h('b', {}, text),
-        ...(room.cut ? [] : [h('span', { class: 'mood-name' }, MOODS[room.round])]),
+        ...(room.cut ? [] : [h('span', { class: 'mood-name' }, MOODS[act()])]),
         ...(room.cut ? [h('span', { class: 'warning' }, h('span', { html: skull() }), `Die besten ${['', '', 'zwei', 'drei', 'vier'][room.cut]} kommen weiter`)] : []));
     }
     $('clock').textContent = '–:––';
@@ -575,7 +584,8 @@ function buildResults() {
     h('div', { class: 'tally-up' },
       !final && verdict(ranking),
       h('table', {}, h('thead', {}, head), h('tbody', {}, rows)),
-      final && timePicker(),
+      final && honours(ranking, room.awards),
+      final && setupPicker(),
       h('button', { id: 'btn-ready', class: 'btn primary wide', type: 'button', onclick: () => net.send('ready') },
         final ? 'Nochmal spielen' : 'Weiter'),
       h('p', { id: 'ready-hint', class: 'hint' }),
@@ -586,12 +596,34 @@ function buildResults() {
   updateReady();
 }
 
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0]);
+
+const HONOURS = {
+  streak: ['Längste Serie', ({ value }) => `${value} Karten`],
+  tower: ['Schnellster Turm', ({ value }) => `nach ${Math.max(1, Math.round(value / 1000))} Sekunden`],
+  comeback: ['Größte Aufholjagd', ({ from, to }) => `von Platz ${from} auf ${to}`],
+  triple: ['Flinkste Hand', ({ value }) => (value === 1 ? '1 Karte dreifach' : `${value} Karten dreifach`)],
+  close: ['Knapp daneben', ({ value }) => `${value}-mal fast alles weg`],
+  start: ['Bester Start', ({ value }) => `${fmt(value)} in Runde 1`],
+  missed: ['Knappstes Aus', ({ value }) => `${fmt(value)} Punkte fehlten`],
+  calm: ['Ruhigste Hand', ({ value }) => `${(value / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} s je Karte`],
+};
+
+/** Auszeichnungen: Auch wer nicht gewonnen hat, war irgendworin der Beste. */
+function honours(ranking, awards) {
+  if (!awards?.length) return null;
+  return h('ul', { class: 'honours', 'aria-label': 'Auszeichnungen' }, awards.map(({ kind, ids, ...facts }) => {
+    const [title, tell] = HONOURS[kind];
+    return h('li', { 'data-award': kind }, h('span', { html: crest(kind) }), h('span', {}, title, ' ', h('small', {}, tell(facts))),
+      h('b', { dir: 'auto', class: ids.includes(me) ? 'me' : '' }, listed(ids.map((id) => (id === me ? 'Du' : ranking.find((r) => r.id === id).name)))));
+  }));
+}
+
 /** Nach einer Totenkopfrunde: Wen hat es erwischt? */
 function verdict(ranking) {
   const gone = ranking.filter((r) => r.out === room.round);
   if (!gone.length) return null;
-  const names = gone.map((r) => (r.id === me ? 'dich' : r.name));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0];
+  const list = listed(gone.map((r) => (r.id === me ? 'dich' : r.name)));
   const mine = self();
   return h('p', { class: 'verdict' }, h('span', { html: skull() }), h('span', {}, `Der Totenkopf holt ${list}.`,
     h('b', {}, gone.some((r) => r.id === me) ? ' Ab jetzt schaust du zu.' : mine.out ? '' : room.round === room.rounds - 1 ? ' Du bist im Finale!' : ' Du bist weiter!')));
@@ -611,7 +643,7 @@ function updateReady() {
   const button = $('btn-ready');
   if (!button) return;
   const final = room.phase === 'gameEnd';
-  if (final) updateTimes();
+  if (final) updateSetup();
   const mine = self();
   // In der Pause warten alle nur auf die Überlebenden; sind das nur noch Bots, auf die Zuschauer.
   const people = room.players.filter((p) => p.connected && !p.bot);

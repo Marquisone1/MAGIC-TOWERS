@@ -1,6 +1,6 @@
 # Magic Towers
 
-Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je zwei Minuten, dauert also höchstens rund 25 Minuten. Wer den Raum leitet, kann in der Lobby und vor einer Revanche auch 1:00, 1:15, 1:30 oder 1:45 wählen.
+Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je zwei Minuten, dauert also höchstens rund 25 Minuten. Wer den Raum leitet, kann in der Lobby und vor einer Revanche eine kurze Partie mit fünf Runden und als Rundenzeit auch 1:00, 1:15, 1:30 oder 1:45 wählen.
 
 ```bash
 npm install
@@ -17,6 +17,7 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 | `server/solver.js` | sucht zu jeder Verteilung einen Lösungsweg und lässt nur lösbare zu |
 | `server/bot.js` | Mitspieler vom Server in drei Stärken |
 | `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Punkteverlauf, Wiedereinstieg |
+| `server/awards.js` | Auszeichnungen am Ende der Partie |
 | `server/index.js` | Webserver und WebSockets |
 | `public/` | Oberfläche ohne Build-Schritt; `public/js/rules.js` benutzt auch der Server |
 | `tools/art.py` | zerlegt die Linolschnitt-Vorlagen in Druckfarben und baut daraus alle Bilder; nur für neue Grafiken nötig |
@@ -48,11 +49,28 @@ Folgt eine Karte höchstens drei Sekunden auf die vorige, hält das Tempo. Nach 
 | 9 | höchstens drei | der Dritte fliegt |
 | 10 | zwei | Finale |
 
+In der kurzen Partie mit fünf Runden kommt der Totenkopf nach Runde 2, 3 und 4.
+
 Es zählt der Gesamtstand. Bei Gleichstand entscheiden die Punkte der Runde, dann, wer sie früher hatte. Wer die Partie verlassen hat, fliegt vor allen Anwesenden. Bei weniger als fünf Spielern greift der Totenkopf entsprechend später, zu zweit gar nicht. Ausgeschiedene sehen live das Brett eines Überlebenden und können zwischen ihnen wechseln; „Weiter“ entscheiden nur die Überlebenden.
+
+## Auszeichnungen
+
+Am Ende der Partie vergibt `server/awards.js` bis zu fünf Wappen, ohne Punkte. Jedes geht an den, der darin wirklich der Beste war, bei Gleichstand an alle Besten; was niemand oder alle gleich gut geschafft haben, entfällt. Welche fünf auf dem Blatt stehen, wird von hinten entschieden: Erst sucht der Letzte sich eines, das er gewonnen hat, dann der Nächste, der noch keines hat.
+
+| Wappen | Wofür |
+|---|---|
+| Längste Serie | meiste Karten in Folge ohne Ziehen |
+| Schnellster Turm | kürzeste Zeit vom Rundenbeginn bis zur ersten Turmspitze |
+| Größte Aufholjagd | meiste Plätze gutgemacht, vom schlechtesten Zwischenstand bis zum Endplatz |
+| Flinkste Hand | meiste Karten mit dreifachem Tempo |
+| Knapp daneben | am häufigsten höchstens drei Karten übrig, mindestens zweimal |
+| Bester Start | meiste Punkte in Runde 1 |
+| Knappstes Aus | dem Totenkopf mit dem kleinsten Rückstand zum Opfer gefallen |
+| Ruhigste Hand | längste Bedenkzeit je Karte |
 
 ## Stimmung und Ton
 
-- Jede Runde hat ihr eigenes Wetter: Abendrot, Dämmerung, Sternennacht, Nebel, Vollmond, Schnee, Blutmond, Sturm, Regen und im Finale ein Gewitter. Bei doppeltem Tempo brennen Feuer auf den Türmen, bei dreifachem lodern sie. Ein fertiger Turm bekommt ein Feuerwerk.
+- Jede Runde hat ihr eigenes Wetter: Abendrot, Dämmerung, Sternennacht, Nebel, Vollmond, Schnee, Blutmond, Sturm, Regen und im Finale ein Gewitter. Die kurze Partie beginnt beim Schnee. Bei doppeltem Tempo brennen Feuer auf den Türmen, bei dreifachem lodern sie. Ein fertiger Turm bekommt ein Feuerwerk.
 - Kurze Meldungen sagen, wenn andere einen Turm schaffen, dich überholen oder der Totenkopf nach dir greift. Sie entstehen im Browser aus dem Unterschied zweier Spielstände (`public/js/news.js`).
 - In den letzten 15 Sekunden pocht die Uhr immer schneller und der Himmel wird rot. In Totenkopfrunden steht über den Türmen der Abstand zur Grenze, im Finale der zum Sieg.
 - Töne und Musik lassen sich im Menü und in der Lobby getrennt abschalten; der Browser merkt es sich. Die Musik läuft absichtlich leise im Hintergrund. Ton gibt es erst nach dem ersten Tippen, das verlangen die Browser.

@@ -422,8 +422,8 @@ test('Clients erfahren weder den Lösungsweg noch Karten über den Raumstand', (
   const { room, clients: [a] } = runningRoom();
   playOut(room, a.player);
   mock.timers.tick(ROUND);
-  assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'cut', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
-    'phase', 'players', 'ranking', 'remaining', 'round', 'roundTime', 'roundTimes', 'rounds', 't', 'timeline']);
+  assert.deepEqual(Object.keys(a.last('room')).sort(), ['awards', 'code', 'cut', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
+    'nextRounds', 'phase', 'players', 'ranking', 'remaining', 'round', 'roundCounts', 'roundTime', 'roundTimes', 'rounds', 't', 'timeline']);
   assert.deepEqual(Object.keys(a.last('board')).sort(),
     ['cards', 'event', 'finished', 'of', 'piles', 'round', 'score', 'stock', 'streak', 't', 'tempo', 'towers']);
   for (const p of a.last('room').timeline.players) assert.deepEqual(Object.keys(p), ['id', 'name', 'points']);
@@ -434,7 +434,7 @@ test('Rundenzeit: nur der Host stellt sie ein, nur zwischen Partien und nur auf 
   const a = client(room, 'Anna'), b = client(room, 'Ben');
   assert.equal(a.last('room').roundTime, ROUND);
   assert.deepEqual(a.last('room').roundTimes, [60_000, 75_000, 90_000, 105_000, 120_000]);
-  assert.equal(room.setTime(b.player, 60_000), 'timeByHost');
+  assert.equal(room.setTime(b.player, 60_000), 'setupByHost');
   for (const odd of [0, 1, -60_000, '60000', null, undefined, NaN, Infinity, {}]) assert.equal(room.setTime(a.player, odd), null);
   assert.equal(a.last('room').roundTime, ROUND);
   assert.equal(room.setTime(a.player, 60_000), null);
@@ -465,4 +465,29 @@ test('Zufallsnamen: im Raum nie doppelt, nie wie ein Bot, höchstens 16 Zeichen'
     names.forEach((name) => seen.add(name));
   }
   assert.equal(seen.size, CASTLE_NAMES.length, 'jeder Name kommt vor');
+});
+
+test('Rundenzahl: der Host wählt fünf oder zehn, die laufende Partie bleibt, wie sie ist', () => {
+  const room = new Room('1234');
+  const a = client(room, 'Anna'), b = client(room, 'Ben');
+  assert.deepEqual([a.last('room').nextRounds, a.last('room').roundCounts], [10, [5, 10]]);
+  assert.equal(room.setRounds(b.player, 5), 'setupByHost');
+  for (const odd of [0, 1, 7, -5, '5', null, undefined, NaN, Infinity, {}]) assert.equal(room.setRounds(a.player, odd), null);
+  assert.equal(room.nextRounds, 10);
+  assert.equal(room.setRounds(a.player, 5), null);
+  assert.equal(b.last('room').nextRounds, 5);
+
+  room.start(a.player);
+  assert.equal(room.setRounds(a.player, 10), 'running');
+  let seconds = 0;
+  while (room.phase !== 'gameEnd') {
+    mock.timers.tick(1000);
+    assert.ok(++seconds < 13 * 60);
+  }
+  assert.equal(room.round, 5);
+  assert.equal(room.setRounds(a.player, 10), null);
+  assert.deepEqual([b.last('room').rounds, b.last('room').nextRounds], [5, 10], 'das Blatt zeigt weiter „5 von 5“');
+  room.setReady(a.player);
+  room.setReady(b.player);
+  assert.deepEqual([a.last('room').round, a.last('room').rounds, a.last('room').awards], [1, 10, null]);
 });

@@ -38,7 +38,7 @@ const ERRORS = {
   notHost: 'Nur wer den Raum leitet, kann starten.',
   tooFew: 'Es braucht mindestens 2 Spieler.',
   botsByHost: 'Nur wer den Raum leitet, kann Bots dazunehmen oder entfernen.',
-  timeByHost: 'Nur wer den Raum leitet, kann die Zeit ändern.',
+  setupByHost: 'Nur wer den Raum leitet, kann Rundenzahl und Zeit ändern.',
   session: 'Dein Platz in diesem Raum ist nicht mehr da.',
   tooMany: 'Zu viele Versuche. Bitte warte eine Minute.',
   busy: 'Der Server ist gerade voll. Versuch es später noch einmal.',
@@ -210,6 +210,10 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
       },
       setTime({ time }) {
         const problem = room.setTime(player, time);
+        if (problem) fail(problem);
+      },
+      setRounds({ rounds }) {
+        const problem = room.setRounds(player, rounds);
         if (problem) fail(problem);
       },
       play: ({ card }) => room.play(player, card),
