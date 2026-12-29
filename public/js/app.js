@@ -4,6 +4,9 @@ import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
 import { countTo, pulse } from './motion.js';
+import { Sound } from './sound.js';
+import { Ticker, gap, whatHappened } from './news.js';
+import { MOODS, World } from './world.js';
 import { gameChart, playerMark, played, roundChart } from './chart.js';
 
 // ---------- Gemerkte Plätze ----------
@@ -45,10 +48,26 @@ let resultsTimer = null;
 let resultsKey = null;
 let held = false; // Ergebnis eben erst erschienen: Tippen zählt noch nicht
 let chart = null;
+const SKULLS = 7; // ab dieser Runde wird es ernst
 let watched = null; // wem ich zuschaue, seit mich der Totenkopf geholt hat
 
+const sound = new Sound();
+const magic = new Magic($('magic'));
+const world = new World({ sound, magic });
+const ticker = new Ticker($('news'), ({ kind, player }) => {
+  if (kind === 'passed' || kind === 'danger') sound.play('horn', { rate: kind === 'danger' ? 0.75 : 1 });
+  if (kind === 'tower' || kind === 'cleared') {
+    // Ein kleines Feuerwerk über dem Namen, damit man sieht, bei wem.
+    const chip = chips.get(player)?.el.getBoundingClientRect();
+    if (chip) magic.burst(chip, { count: 12, power: 170, size: 6 });
+    sound.play('bell', { gain: 0.35, rate: 1.5 });
+  }
+});
+
 const board = new BoardView({
-  magic: new Magic($('magic')),
+  magic,
+  sound,
+  world,
   onPlay: (card) => canMove() && net.send('play', { card }),
   onDraw: () => canMove() && net.send('draw'),
   onTempo: () => renderHand(board.state, 1),
@@ -153,7 +172,11 @@ const handlers = {
 function screen(name) {
   if (document.body.dataset.screen === name) return;
   document.body.dataset.screen = name;
-  if (name !== 'game') hideResults();
+  if (name === 'game') return;
+  hideResults();
+  world.leave();
+  ticker.clear();
+  sound.loop('music', name === 'lobby' ? 'night' : null);
 }
 
 function goHome(message) {
@@ -253,7 +276,21 @@ function render(before) {
   $('game').classList.toggle('spectating', spectating());
   renderNote();
   renderResults(before);
+  world.setRound(room.phase === 'gameEnd' ? 0 : room.round);
+  sound.loop('music', room.round >= SKULLS && room.phase !== 'gameEnd' ? 'dread' : 'night');
+  if (room.phase === 'playing') ticker.add(whatHappened(before, room, me));
+  else ticker.clear();
+  renderGap();
   tickClock();
+}
+
+/** In den Totenkopfrunden steht über den Türmen, wie viel fehlt oder wie viel Vorsprung man hat. */
+function renderGap() {
+  const state = gap(room, me);
+  $('gap').hidden = !state;
+  if (!state) return;
+  $('gap').classList.toggle('danger', state.danger);
+  if ($('gap').lastChild?.textContent !== state.text) $('gap').replaceChildren(...(room.cut ? [h('span', { html: skull() })] : []), h('span', {}, state.text));
 }
 
 function renderLobby() {
@@ -406,6 +443,7 @@ function renderNote() {
 }
 
 function tickClock() {
+  if (room?.phase !== 'playing' || !self() || self().out || self().finished) world.setTime(null);
   if (!room || deadline === null) {
     if (room && room.phase === 'gameEnd') setClock(0, 0);
     return;
@@ -413,15 +451,18 @@ function tickClock() {
   const left = Math.max(0, deadline - performance.now());
   if (room.phase === 'playing') {
     setClock(left, left / room.duration);
+    if (!self()?.out && !self()?.finished) world.setTime(left);
   } else if (room.phase === 'countdown') {
     const n = Math.min(3, Math.ceil(left / 1000));
     const text = n > 0 ? String(n) : 'Los!';
     const el = $('countdown');
     if (el.dataset.text !== `${room.round}-${text}`) {
+      sound.play('tick', { rate: n > 0 ? 1 : 0.7, gain: n > 0 ? 0.8 : 1.2 });
       const running = el.dataset.text?.startsWith(`${room.round}-`) && n < 3;
       el.dataset.text = `${room.round}-${text}`;
       if (running) el.querySelector('b').replaceWith(h('b', {}, text)); // nur die Zahl wechselt
       else el.replaceChildren(h('span', {}, room.round === room.rounds ? 'Finale' : `Runde ${room.round}`), h('b', {}, text),
+        ...(room.cut ? [] : [h('span', { class: 'mood-name' }, MOODS[room.round])]),
         ...(room.cut ? [h('span', { class: 'warning' }, h('span', { html: skull() }), `Die besten ${['', '', 'zwei', 'drei', 'vier'][room.cut]} kommen weiter`)] : []));
     }
     $('clock').textContent = '–:––';
@@ -471,6 +512,10 @@ function renderResults(before) {
     $('results').hidden = false;
     $('game').inert = true;
     chart?.start(live);
+    if (live) {
+      if (room.phase === 'gameEnd') sound.play('cleared');
+      else if (room.ranking.some((r) => r.out === room.round)) sound.play('skull', { delay: 0.25 });
+    }
     $('results-title').focus({ preventScroll: true });
   };
   // Den letzten Zug noch kurz stehen lassen, einen Jubel ganz.
@@ -587,6 +632,21 @@ function leave() {
 for (const el of document.querySelectorAll('[data-open]')) {
   el.addEventListener('click', () => $(el.dataset.open).showModal());
 }
+const switches = [...document.querySelectorAll('[data-sound]')];
+function renderSwitches() {
+  for (const el of switches) {
+    const on = sound.on[el.dataset.sound];
+    el.textContent = `${el.dataset.sound === 'fx' ? 'Töne' : 'Musik'}: ${on ? 'an' : 'aus'}`;
+    el.setAttribute('aria-checked', on);
+  }
+}
+for (const el of switches) {
+  el.addEventListener('click', () => {
+    sound.toggle(el.dataset.sound);
+    renderSwitches();
+  });
+}
+renderSwitches();
 for (const el of document.querySelectorAll('[data-leave]')) el.addEventListener('click', leave);
 $('replaced').addEventListener('cancel', (e) => e.preventDefault());
 $('btn-takeover').addEventListener('click', () => {

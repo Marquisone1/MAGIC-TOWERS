@@ -70,10 +70,16 @@
         <button class="link" type="button" data-open="rules">Spielregeln</button>
         <button class="link" type="button" data-leave>Raum verlassen</button>
       </div>
+      <div class="row links">
+        <button class="link" type="button" role="switch" data-sound="fx"></button>
+        <button class="link" type="button" role="switch" data-sound="music"></button>
+      </div>
     </div>
   </main>
 
   <main id="game">
+    <div id="mood" class="mood" aria-hidden="true"><i class="weather"></i></div>
+    <div id="alarm" class="alarm" aria-hidden="true"></div>
     <div class="drift" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
     <header class="bar">
       <span id="round-label"></span>
@@ -83,9 +89,14 @@
     </header>
     <ul id="players" class="players" aria-label="Spielstand"></ul>
     <section class="board" aria-label="Deine Türme">
+      <i class="disc" aria-hidden="true"></i>
       <div id="sky" class="sky" aria-hidden="true"></div>
       <div id="field" class="field"></div>
-      <p id="watching" class="watching" role="status" hidden></p>
+      <div class="strip">
+        <p id="watching" class="watching" role="status" hidden></p>
+        <p id="gap" class="gap" hidden></p>
+        <p id="news" class="news" role="status" hidden></p>
+      </div>
       <p id="note" class="note" role="status" hidden></p>
       <div id="countdown" class="countdown" role="status" hidden></div>
     </section>
@@ -121,6 +132,8 @@
       <li><b>Turmspitzen:</b> 1.000 für die erste, 2.000 für die zweite, 3.000 für die dritte.</li>
       <li><b>Alles abgeräumt:</b> 500 für jede Karte, die noch im Stapel liegt.</li>
     </ul>
+    <h3>Rundenende</h3>
+    <p>In den letzten 15 Sekunden pocht die Uhr und der Himmel wird rot. Ab der ersten Totenkopfrunde steht über den Türmen, wie viele Punkte dir fehlen oder wie groß dein Vorsprung ist.</p>
     <h3>Totenkopf</h3>
     <p>Bis Runde 7 spielen alle. Danach holt der Totenkopf, wer im Gesamtstand hinten liegt:</p>
     <ul>
@@ -129,6 +142,7 @@
       <li><b>Runde 10</b> ist das Finale zu zweit.</li>
     </ul>
     <p>Wer raus ist, schaut den anderen live zu. Wer das Spiel verlassen hat, fliegt zuerst.</p>
+    <p>Töne und Musik schaltest du einzeln im Menü oder in der Lobby aus.</p>
     <form method="dialog"><button class="btn primary wide">Alles klar</button></form>
   </dialog>
 
@@ -136,6 +150,10 @@
     <h2>Menü</h2>
     <p>Die Uhr läuft weiter.</p>
     <form method="dialog"><button class="btn primary wide">Weiterspielen</button></form>
+    <div class="switches">
+      <button class="btn" type="button" role="switch" data-sound="fx"></button>
+      <button class="btn" type="button" role="switch" data-sound="music"></button>
+    </div>
     <button class="btn wide" type="button" data-open="rules">Spielregeln</button>
     <button class="btn wide" type="button" data-leave>Partie verlassen</button>
     <p class="hint">Über den Link kannst du in dieselbe Partie zurückkehren.</p>

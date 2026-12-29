@@ -14,6 +14,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
@@ -22,6 +23,7 @@ const MIME = {
 const CACHE = {
   '.woff2': 'public, max-age=31536000, immutable',
   '.webp': 'public, max-age=86400',
+  '.mp3': 'public, max-age=86400',
 };
 
 const HEARTBEAT_MS = 5000;

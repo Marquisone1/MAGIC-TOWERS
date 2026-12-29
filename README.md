@@ -50,6 +50,14 @@ Folgt eine Karte höchstens drei Sekunden auf die vorige, hält das Tempo. Nach 
 
 Es zählt der Gesamtstand. Bei Gleichstand entscheiden die Punkte der Runde, dann, wer sie früher hatte. Wer die Partie verlassen hat, fliegt vor allen Anwesenden. Bei weniger als fünf Spielern greift der Totenkopf entsprechend später, zu zweit gar nicht. Ausgeschiedene sehen live das Brett eines Überlebenden und können zwischen ihnen wechseln; „Weiter“ entscheiden nur die Überlebenden.
 
+## Stimmung und Ton
+
+- Jede Runde hat ihr eigenes Wetter: Abendrot, Dämmerung, Sternennacht, Nebel, Vollmond, Schnee, Blutmond, Sturm, Regen und im Finale ein Gewitter. Bei doppeltem Tempo brennen Feuer auf den Türmen, bei dreifachem lodern sie. Ein fertiger Turm bekommt ein Feuerwerk.
+- Kurze Meldungen sagen, wenn andere einen Turm schaffen, dich überholen oder der Totenkopf nach dir greift. Sie entstehen im Browser aus dem Unterschied zweier Spielstände (`public/js/news.js`).
+- In den letzten 15 Sekunden pocht die Uhr immer schneller und der Himmel wird rot. In Totenkopfrunden steht über den Türmen der Abstand zur Grenze, im Finale der zum Sieg.
+- Töne und Musik lassen sich im Menü und in der Lobby getrennt abschalten; der Browser merkt es sich. Die Musik läuft absichtlich leise im Hintergrund. Ton gibt es erst nach dem ersten Tippen, das verlangen die Browser.
+- Wer im System „Bewegung reduzieren“ eingestellt hat, sieht weder Regen noch Blitze oder Feuerwerk.
+
 ## Bots
 
 Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie sehen nur, was auch ein Mensch sieht: keine verdeckten Karten, keinen Stapel und keinen Lösungsweg.
@@ -96,5 +104,7 @@ npm run e2e:edge
 | `ROUND_SECONDS` | `180` | kürzere Runden zum Ausprobieren |
 
 Bilder: Die Vorlagen für Hofkarten, Türme, Tuch und Titelbild sind für dieses Spiel mit einem KI-Bildgenerator (ElevenLabs) entstanden und danach auf wenige Druckfarben reduziert. Farbzeichen, Tuchrand, Mond und Kartenrücken-Muster sind selbst gezeichnet.
+
+Töne und Musik (`public/sound/`) sind ebenfalls mit ElevenLabs erzeugt, danach geschnitten, angeglichen und zu Schleifen geschlossen. Deren genaue Länge steht in `public/js/sound.js`: Wer eine Schleife austauscht, muss sie dort anpassen.
 
 Schriften: Grenze Gotisch und Grenze, beide SIL Open Font License (`public/fonts/`).

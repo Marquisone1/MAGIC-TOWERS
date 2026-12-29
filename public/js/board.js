@@ -45,8 +45,8 @@ function setFace(face, value) {
 }
 
 export class BoardView {
-  constructor({ onPlay, onDraw, onTempo, magic }) {
-    this.magic = magic;
+  constructor({ onPlay, onDraw, onTempo, magic, sound, world }) {
+    Object.assign(this, { magic, sound, world });
     this.onPlay = onPlay;
     this.onDraw = onDraw;
     this.onTempo = onTempo;
@@ -65,7 +65,7 @@ export class BoardView {
 
   buildField() {
     this.towers = [0, 1, 2].map((t) => {
-      const el = h('div', { class: 'tower-slot', html: towerOnCloth(t) });
+      const el = h('div', { class: 'tower-slot', html: `${towerOnCloth(t)}<span class="beacon"><i></i><i></i></span>` });
       el.style.setProperty('--x', 3 * t + 2);
       return el;
     });
@@ -136,6 +136,7 @@ export class BoardView {
     if (!next) return;
     this.pending.push(i);
     this.flyToWaste(i, next.pile, next.piles[next.pile]);
+    this.sound.card(this.state.streak + this.pending.length);
     this.setCard(i, null);
     this.state = next;
   }
@@ -170,8 +171,15 @@ export class BoardView {
     if (event?.kind !== 'play') this.drawing = false;
     this.field.classList.remove('empty');
 
-    if (event?.kind === 'play' && !fresh && !expected) this.flyToWaste(event.index, event.pile, next.piles[event.pile]);
-    else if (event?.kind === 'draw' && !fresh) this.drawToWaste(next.piles[0]);
+    if (event?.kind === 'play' && !fresh && !expected) {
+      this.flyToWaste(event.index, event.pile, next.piles[event.pile]);
+      this.sound.card(next.streak, 0.55); // jemand anderem zugeschaut
+    }
+    else if (event?.kind === 'draw' && !fresh) {
+      this.sound.play('draw');
+      if (this.state.piles.length > 1) this.sound.play('close', { delay: 0.32 });
+      this.drawToWaste(next.piles[0]);
+    }
     this.truth = next;
     this.show(this.pending.reduce((state, i) => ahead(state, i) ?? state, next),
       { opened: event?.opened && !fresh, drawn: event?.kind === 'draw' && !fresh, fresh });
@@ -245,6 +253,7 @@ export class BoardView {
     if (el.textContent === text) return;
     const up = text > el.textContent;
     el.textContent = text;
+    this.world.setHeat(multi);
     el.classList.toggle('on', multi > 1);
     if (up) pulse(el, 1.45);
   }
@@ -286,6 +295,7 @@ export class BoardView {
   openPile(pile, value) {
     const el = this.wasteCard(value);
     pile.append(el);
+    this.sound.play('open', { delay: 0.12 });
     $('live').textContent = `Neue Ablagekarte: ${cardName(value)}.`;
     if (calm.matches) return;
     el.animate([{ opacity: 0, transform: 'translateY(18%) scale(.72)' }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'none' }],
@@ -336,6 +346,7 @@ export class BoardView {
   }
 
   deal() {
+    this.sound.play('deal');
     if (calm.matches) return;
     // Alle Karten kommen vom Stapel, die offene Reihe dreht sich beim Landen in einer Welle um.
     const from = this.stock.getBoundingClientRect();
@@ -352,12 +363,18 @@ export class BoardView {
     this.magic.burst(this.cards[index].getBoundingClientRect(), { count: 1 + Math.min(streak, 9) });
     if (towerBonus) {
       this.pop(this.towers[index], `+${fmt(towerBonus)}`, 'big');
-      this.magic.burst(this.towers[index].getBoundingClientRect(), { count: 30, power: 330, size: 9 });
+      const tower = this.towers[index].getBoundingClientRect();
+      this.magic.burst(tower, { count: 30, power: 330, size: 9 });
+      this.sound.play('bell', { rate: [1, 1, 1.122, 1.335][this.state.towers.filter(Boolean).length] });
+      if (!clearBonus) this.world.fireworks(tower, 2);
     }
     if (clearBonus) {
       setTimeout(() => {
         this.pop(this.field, `Alles abgeräumt! +${fmt(clearBonus)}`, 'big clear');
-        this.magic.burst(this.field.getBoundingClientRect(), { count: 80, power: 460, size: 10 });
+        const field = this.field.getBoundingClientRect();
+        this.magic.burst(field, { count: 60, power: 460, size: 10 });
+        this.sound.play('cleared');
+        this.world.fireworks(field, 5, 0.7);
       }, 350);
     }
     if (towerBonus) {
@@ -392,6 +409,7 @@ export class BoardView {
     if (!el || el.classList.contains('gone')) return;
     el.classList.remove('nope');
     void el.offsetWidth;
+    this.sound.play('nope');
     el.classList.add('nope');
     setTimeout(() => el.classList.remove('nope'), 400);
   }

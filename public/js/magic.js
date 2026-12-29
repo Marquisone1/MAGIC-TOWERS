@@ -1,7 +1,7 @@
 // Gedruckte Sterne, die beim Ausspielen kurz auffliegen. Ohne Sterne steht die Leinwand still.
 import { calm } from './dom.js';
 
-const COLORS = ['#e2a42c', '#e8e3d4'];
+const COLORS = ['#e2a42c', '#e8e3d4', '#c8452f'];
 
 function star(ctx, r) {
   ctx.beginPath();
@@ -35,11 +35,16 @@ export class Magic {
     this.last = now;
     const { ctx } = this;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    this.stars = this.stars.filter((s) => (s.life -= dt) > 0);
+    const risen = [];
+    this.stars = this.stars.filter((s) => {
+      s.life -= dt;
+      if (s.life <= 0 && s.rocket) risen.push(s);
+      return s.life > 0;
+    });
     for (const s of this.stars) {
       const drag = Math.exp(-2.2 * dt);
       s.vx *= drag;
-      s.vy = s.vy * drag + 260 * dt;
+      s.vy = s.vy * drag + (s.rocket ? 0 : s.heavy ?? 260) * dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.a += s.spin * dt;
@@ -50,7 +55,34 @@ export class Magic {
       star(ctx, s.size * Math.min(1, (s.life / s.max) * 2.5));
       ctx.restore();
     }
+    for (const s of risen) this.bloom(s.x, s.y);
     this.frame = this.stars.length ? requestAnimationFrame((t) => this.step(t)) : 0;
+  }
+
+  wake() {
+    if (this.frame) return;
+    this.last = performance.now();
+    this.frame = requestAnimationFrame((t) => this.step(t));
+  }
+
+  /** Eine Rakete steigt um `rise` Pixel und geht dann als Stern aus Sternen auf. */
+  rocket(x, y, rise) {
+    if (calm.matches) return;
+    // Mit der Bremse e^(-2,2t) kommt sie nach 0,55 s auf rund ein Drittel ihrer Startgeschwindigkeit mal Weg.
+    this.stars.push({ x, y, vx: 0, vy: (-rise * 2.2) / (1 - Math.exp(-2.2 * 0.55)), a: 0, spin: 6, life: 0.55, max: 0.55, size: 7, color: COLORS[1], rocket: true });
+    this.wake();
+  }
+
+  bloom(x, y) {
+    const rays = 14;
+    for (let ring = 0; ring < 2; ring++) {
+      for (let i = 0; i < rays; i++) {
+        const a = ((i + ring / 2) * 2 * Math.PI) / rays;
+        const v = (ring ? 130 : 230) * (0.92 + Math.random() * 0.16);
+        const max = 0.9 + Math.random() * 0.4;
+        this.stars.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, spin: 3, life: max, max, size: ring ? 5 : 8, color: ring ? COLORS[1] : COLORS[i % 2 ? 0 : 2], heavy: 90 });
+      }
+    }
   }
 
   /** Sterne aus einem Rechteck. */
@@ -68,9 +100,6 @@ export class Magic {
         size: size * (0.6 + Math.random() * 0.8), color: COLORS[i % 3 ? 0 : 1],
       });
     }
-    if (!this.frame) {
-      this.last = performance.now();
-      this.frame = requestAnimationFrame((t) => this.step(t));
-    }
+    this.wake();
   }
 }

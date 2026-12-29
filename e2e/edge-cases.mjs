@@ -25,6 +25,10 @@ const base = `http://127.0.0.1:${port}`;
 const skullServer = createGameServer({ deck, timing: { countdown: 1200, round: 9000 } });
 const skullBase = `http://127.0.0.1:${await skullServer.listen(0, '127.0.0.1')}`;
 
+// Vierter Server: Die Runde beginnt kurz vor dem Endspurt.
+const moodServer = createGameServer({ deck, timing: { countdown: 300, round: 19_000, tempo: 60_000 } });
+const moodBase = `http://127.0.0.1:${await moodServer.listen(0, '127.0.0.1')}`;
+
 // Leitung, die sich kappen lässt (Playwrights setOffline lässt offene WebSockets am Leben).
 const cable = { cut: false, sockets: new Set() };
 const proxy = net.createServer((socket) => {
@@ -492,11 +496,67 @@ async function skulls() {
   log('Totenkopf: Ansage, Warnung, Ausscheiden, Zuschauen mit Wechsel, Finale zu zweit; Tempo-Rohr läuft leer');
 }
 
-const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls(), smooth()]);
+async function mood() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 750 }, hasTouch: true, locale: 'de-DE' });
+  await context.addInitScript(() => {
+    window.played = [];
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.played.push({ loop: this.loop, rate: this.playbackRate.value });
+      return start.apply(this, args);
+    };
+  });
+  const a = await open('Ton', { width: 390, height: 750 }, '/', context, moodBase);
+  const loaded = [];
+  a.on('request', (r) => { if (r.url().includes('/sound/')) loaded.push(r.url().split('/').pop()); });
+  await a.waitForTimeout(300);
+  assert.deepEqual(loaded, [], 'vor dem ersten Tippen wird kein Ton geladen');
+  await a.fill('#name', 'Anna');
+  await a.click('#btn-create');
+  await a.waitForSelector('#lobby', { state: 'visible' });
+  await a.waitForFunction(() => window.played.some((p) => p.loop));
+  assert.ok(loaded.includes('night.mp3') && loaded.includes('card.mp3'));
+
+  await a.click('#lobby [data-sound="music"]');
+  await a.reload();
+  await a.waitForSelector('#lobby', { state: 'visible' });
+  assert.deepEqual(await a.locator('#lobby [data-sound]').allTextContents(), ['Töne: an', 'Musik: aus']);
+  await a.click('[data-bot="leicht"]');
+  await a.waitForSelector('#lobby-players li:nth-child(2)');
+  await a.click('#btn-start');
+  await ready(a);
+  await a.waitForTimeout(1000);
+  assert.equal(await a.evaluate(() => window.played.some((p) => p.loop)), false, 'Musik bleibt nach dem Neuladen aus');
+  assert.equal(await a.getAttribute('#game', 'data-mood'), '1');
+
+  // Schnelle Serie: Die Töne steigen, und auf den Türmen brennt es.
+  await a.evaluate(() => { window.played = []; });
+  for (let i = 27; i > 20; i--) { await tapAt(a, i); await a.waitForTimeout(120); }
+  await a.waitForFunction(() => document.querySelector('#game').dataset.heat === '3');
+  await a.waitForFunction(() => +getComputedStyle(document.querySelector('.beacon')).scale > 1);
+  const rates = await a.evaluate(() => window.played.map((p) => p.rate));
+  assert.ok(Math.max(...rates) > 1.9, `Töne steigen: ${rates}`);
+
+  const room = moodServer.rooms.get(new URL(a.url()).pathname.slice(-4));
+  await a.waitForFunction(() => +document.querySelector('#alarm').style.opacity > 0.1, null, { timeout: 15_000 });
+  await a.screenshot({ path: `${SHOTS}endspurt.png` });
+
+  // Überholt werden steht als Meldung über den Türmen und verschwindet wieder.
+  room.players[1].total += 500_000;
+  room.broadcast();
+  await a.waitForFunction(() => !document.querySelector('#news').hidden && document.querySelector('#news').textContent.includes('überholt dich'));
+  await a.waitForFunction(() => document.querySelector('#news').hidden, null, { timeout: 12_000 });
+  room.endRound();
+  await a.waitForFunction(() => +document.querySelector('#alarm').style.opacity === 0);
+  log('Ton erst nach dem Tippen, Musik abschaltbar, steigende Töne, Turmfeuer, Meldung und roter Himmel am Ende');
+}
+
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls(), smooth(), mood()]);
 await browser.close();
 await server.close();
 await quick.close();
 await skullServer.close();
+await moodServer.close();
 proxy.close();
 for (const r of results) if (r.status === 'rejected') { console.error('✖', r.reason); process.exitCode = 1; }
 if (problems.length) { console.error('✖ Fehler im Browser:', problems); process.exitCode = 1; }
