@@ -1,7 +1,7 @@
 // Zeichnet das eigene Brett. Der Server schickt nach jedem Zug den ganzen
 // sichtbaren Stand; hier wird nur verglichen und animiert.
 import { $, calm, fmt, h } from './dom.js';
-import { cardName, faceHtml, isRed, towerOnCloth } from './graphics.js';
+import { cardName, chains, faceHtml, isRed, towerOnCloth } from './graphics.js';
 
 // Position jeder Turmkarte: x in Kartenbreiten, Reihe von oben.
 const LAYOUT = [
@@ -11,6 +11,8 @@ const LAYOUT = [
   ...Array.from({ length: 10 }, (_, i) => [i, 3]),
 ];
 const DOWN = -1;
+const PILES = 3;
+const COMBO = 3; // Karten in Serie, bis die nächste Ablage aufspringt
 
 // Sterne auf dem Tuch in Prozent des Bretts. Jede Karte einer Serie zündet einen an.
 const SKY = [
@@ -38,6 +40,7 @@ export class BoardView {
     this.field = $('field');
     this.stock = $('stock');
     this.waste = $('waste');
+    this.combo = [...$('combo').children];
     this.cards = [];
     this.state = null;
     this.buildField();
@@ -65,9 +68,17 @@ export class BoardView {
       el.style.left = `${x}%`;
       el.style.top = `${y}%`;
       el.style.setProperty('--z', 0.8 + ((i * 5) % 4) * 0.2);
+      // Nur jeder dritte Stern funkelt, jeder in seinem eigenen Takt.
+      if (i % 3 === 0) {
+        el.className = 'twinkle';
+        el.style.animationDuration = `${5 + (i % 4) * 1.3}s`;
+        el.style.animationDelay = `${-i * 0.7}s`;
+      }
       return el;
     });
     $('sky').replaceChildren(...this.stars);
+    this.piles = Array.from({ length: PILES }, () => h('div', { class: 'pile waste', html: chains() }));
+    this.waste.replaceChildren(...this.piles);
     this.stock.replaceChildren(h('span', { class: 'pilecards' }), h('span', { class: 'count' }));
   }
 
@@ -113,10 +124,9 @@ export class BoardView {
     this.state = null;
     this.awaitsDeal = true;
     this.field.classList.add('empty');
-    this.waste.replaceChildren();
-    this.waste.removeAttribute('aria-label');
+    this.setPiles([]);
     this.setStock(0);
-    this.setStreak(0);
+    this.setStreak(0, 1);
     this.towers.forEach((t) => t.classList.remove('won'));
   }
 
@@ -126,14 +136,13 @@ export class BoardView {
     this.state = next;
     this.field.classList.remove('empty');
 
-    if (event?.kind === 'play' && !fresh) this.flyToWaste(event.index, next.waste);
-    else if (event?.kind === 'draw' && !fresh) this.drawToWaste(next.waste);
-    else this.waste.replaceChildren(this.wasteCard(next.waste));
-    this.waste.setAttribute('aria-label', `Ablage: ${cardName(next.waste)}`);
+    if (event?.kind === 'play' && !fresh) this.flyToWaste(event.index, event.pile, next.piles[event.pile]);
+    else if (event?.kind === 'draw' && !fresh) this.drawToWaste(next.piles[0]);
+    this.setPiles(next.piles, event?.opened && !fresh);
 
     next.cards.forEach((value, i) => this.setCard(i, value));
     this.setStock(next.stock);
-    this.setStreak(next.streak);
+    this.setStreak(next.streak, next.piles.length, event?.opened && !fresh);
     next.towers.forEach((won, t) => this.towers[t].classList.toggle('won', won));
 
     // Nur das erste Brett nach dem Countdown wird ausgeteilt, nicht das nach einem Neuladen.
@@ -154,8 +163,46 @@ export class BoardView {
     el.setAttribute('aria-label', up ? cardName(value) : 'Verdeckte Karte');
   }
 
-  setStreak(streak) {
+  setStreak(streak, piles, opened = false) {
     this.stars.forEach((el, i) => el.classList.toggle('lit', i < streak));
+    // Das Rohr füllt sich mit jeder Karte der Serie; ist alles offen, bleibt es voll.
+    clearTimeout(this.comboTimer);
+    const fill = (n) => this.combo.forEach((el, i) => el.classList.toggle('on', i < n));
+    fill(opened || piles === PILES ? COMBO : streak % COMBO);
+    if (opened && piles < PILES) this.comboTimer = setTimeout(fill, 600, 0);
+  }
+
+  /** Gleicht alle Ablagen mit dem Stand vom Server ab; was schon richtig liegt, bleibt unberührt. */
+  setPiles(tops, opened = false) {
+    this.piles.forEach((pile, p) => {
+      const value = tops[p];
+      const open = value !== undefined;
+      const shown = pile.lastElementChild.dataset.value;
+      pile.classList.toggle('open', open);
+      if (!open) pile.querySelectorAll('.card').forEach((el) => el.remove());
+      else if (shown !== String(value)) {
+        if (opened && p === tops.length - 1) this.openPile(pile, value);
+        else {
+          pile.querySelectorAll('.card').forEach((el) => el.remove());
+          pile.append(this.wasteCard(value));
+        }
+      }
+    });
+    if (tops.length) this.waste.setAttribute('aria-label', `Ablage: ${tops.map(cardName).join(', ')}`);
+    else this.waste.removeAttribute('aria-label');
+  }
+
+  /** Die Kette springt auf, dahinter dreht sich eine neue Karte um. */
+  openPile(pile, value) {
+    const el = this.wasteCard(value);
+    pile.append(el);
+    $('live').textContent = `Neue Ablagekarte: ${cardName(value)}.`;
+    if (calm.matches) return;
+    el.animate([{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }],
+      { duration: 260, delay: 160, fill: 'backwards', easing: 'cubic-bezier(.3,1.5,.5,1)' });
+    el.querySelector('.flip').animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0)' }],
+      { duration: 320, delay: 200, fill: 'backwards', easing: 'ease-out' });
+    this.magic.burst(pile.getBoundingClientRect(), { count: 16, power: 230, size: 7 });
   }
 
   setStock(count) {
@@ -166,14 +213,15 @@ export class BoardView {
   }
 
   wasteCard(value) {
-    return h('span', { class: 'card up' }, cardParts(value));
+    return h('span', { class: 'card up', 'data-value': value }, cardParts(value));
   }
 
-  pushWaste(value, from, options) {
+  pushWaste(pile, value, from, options) {
     const el = this.wasteCard(value);
-    this.waste.append(el);
+    pile.append(el);
     el.style.rotate = `${(Math.random() - 0.5) * 7}deg`;
-    while (this.waste.children.length > 4) this.waste.firstChild.remove();
+    const cards = pile.querySelectorAll('.card');
+    if (cards.length > 4) cards[0].remove();
     if (calm.matches || !from.width) return el;
     const to = el.getBoundingClientRect();
     const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
@@ -183,12 +231,12 @@ export class BoardView {
     return el;
   }
 
-  flyToWaste(index, value) {
-    this.pushWaste(value, this.cards[index].getBoundingClientRect());
+  flyToWaste(index, pile, value) {
+    this.pushWaste(this.piles[pile], value, this.cards[index].getBoundingClientRect());
   }
 
   drawToWaste(value) {
-    const el = this.pushWaste(value, this.stock.getBoundingClientRect(), { duration: 200 });
+    const el = this.pushWaste(this.piles[0], value, this.stock.getBoundingClientRect(), { duration: 200 });
     if (calm.matches) return;
     el.querySelector('.flip').animate(
       [{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0)' }], { duration: 200, easing: 'ease-out' });
@@ -202,8 +250,8 @@ export class BoardView {
     this.dealTimer = setTimeout(() => this.field.classList.remove('deal'), 900);
   }
 
-  celebrate({ index, points, towerBonus, clearBonus }) {
-    this.pop(this.waste, `+${fmt(points)}`);
+  celebrate({ index, pile, points, towerBonus, clearBonus }) {
+    this.pop(this.piles[pile], `+${fmt(points)}`);
     const streak = points / 100;
     this.magic.burst(this.cards[index].getBoundingClientRect(), { count: 1 + Math.min(streak, 9) });
     if (towerBonus) {
@@ -227,7 +275,13 @@ export class BoardView {
     const rect = anchor.getBoundingClientRect();
     const el = h('span', { class: `pop ${extra}`, 'aria-hidden': 'true' }, text);
     el.style.left = `${Math.min(innerWidth - 60, Math.max(60, rect.left + rect.width / 2))}px`;
-    el.style.top = `${extra ? rect.top + rect.height * (extra.includes('clear') ? 0.68 : 0.35) : rect.top}px`;
+    // Steht die Serie über den Karten (Handy), kommen die Punkte noch darüber,
+    // im Querformat links daneben, weil oben kein Platz ist.
+    const meter = $('streak').getBoundingClientRect();
+    const above = meter.bottom <= rect.top ? meter.top - 8 : rect.top;
+    const beside = !extra && above < 60;
+    if (beside) el.style.left = `${this.waste.getBoundingClientRect().left - 42}px`;
+    el.style.top = `${extra ? rect.top + rect.height * (extra.includes('clear') ? 0.68 : 0.35) : beside ? rect.top + rect.height / 2 : above}px`;
     document.body.append(el);
     setTimeout(() => el.remove(), extra ? 1500 : 900);
   }

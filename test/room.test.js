@@ -78,7 +78,7 @@ test('Kein Kartenwert vorab: weder im Countdown noch verdeckt noch über Mitspie
   assert.equal(boards[0].stock, 12);
   for (const m of a.inbox.filter((x) => x.t === 'room')) {
     for (const p of m.players) {
-      assert.ok(!('board' in p) && !('token' in p) && !('cards' in p) && !('waste' in p));
+      assert.ok(!('board' in p) && !('token' in p) && !('cards' in p) && !('piles' in p));
     }
   }
 });
@@ -424,6 +424,6 @@ test('Clients erfahren weder den Lösungsweg noch Karten über den Raumstand', (
   assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
     'phase', 'players', 'ranking', 'remaining', 'round', 'rounds', 't', 'timeline']);
   assert.deepEqual(Object.keys(a.last('board')).sort(),
-    ['cards', 'event', 'finished', 'round', 'score', 'stock', 'streak', 't', 'towers', 'waste']);
+    ['cards', 'event', 'finished', 'piles', 'round', 'score', 'stock', 'streak', 't', 'towers']);
   for (const p of a.last('room').timeline.players) assert.deepEqual(Object.keys(p), ['id', 'name', 'points']);
 });

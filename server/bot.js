@@ -1,6 +1,6 @@
 // Mitspieler vom Server. Ein Bot entscheidet allein anhand von Board.view(), sieht also genau
 // das, was auch ein Mensch sieht: keine verdeckten Karten, keinen Stapel, keinen Lösungsweg.
-import { COVERED_BY, FACE_DOWN, TIPS, isNeighbour } from './game.js';
+import { COMBO, COVERED_BY, FACE_DOWN, MAX_PILES, TIPS, fits, pileFor, rankOf } from './game.js';
 
 export const DRAW = -1;
 
@@ -16,7 +16,7 @@ export const BOT_NAMES = ['Wenzel', 'Ottilie', 'Balthasar', 'Walburga', 'Kasimir
 export function chooseMove(view, level, random = Math.random) {
   if (view.finished) return null;
   const { choose, miss } = LEVELS[level];
-  const fitting = playable(view.cards, view.waste);
+  const fitting = playable(view.cards, view.piles);
   const missed = view.stock > 0 && random() < miss;
   if (fitting.length && !missed) return choose(view, fitting, random);
   return view.stock > 0 ? DRAW : null;
@@ -27,8 +27,8 @@ export function thinkTime(level, random = Math.random) {
   return Math.round(from + random() * (to - from));
 }
 
-const playable = (cards, waste) =>
-  cards.flatMap((card, i) => (card !== null && card !== FACE_DOWN && isNeighbour(card, waste) ? [i] : []));
+const playable = (cards, piles) =>
+  cards.flatMap((card, i) => (card !== null && card !== FACE_DOWN && fits(card, piles) ? [i] : []));
 
 /** Wie viele verdeckte Karten frei werden, wenn Karte i weg ist. */
 function uncovers(gone, i) {
@@ -49,22 +49,25 @@ function longestRun(view, fitting) {
   const open = view.cards.flatMap((card, i) => (card !== null && card !== FACE_DOWN ? [i] : []));
   const known = new Map();
   // played: Bitmaske über `open`. Höchstens zehn Karten liegen offen, das bleibt überschaubar.
-  function best(played, count, waste, choices) {
-    const key = played * 64 + (waste % 13);
+  function best(played, count, piles, choices) {
+    const key = `${played},${piles.map(rankOf).sort()}`;
     if (known.has(key)) return known.get(key);
     const gone = (c) => view.cards[c] === null || (open.includes(c) && Boolean((played >> open.indexOf(c)) & 1));
     let result = { value: 0, move: null };
     for (const i of choices) {
       const bit = 1 << open.indexOf(i);
-      if (played & bit || !isNeighbour(view.cards[i], waste)) continue;
+      if (played & bit || !fits(view.cards[i], piles)) continue;
       const streak = view.streak + count + 1;
       const tip = TIPS.includes(i) ? 1000 * (1 + TIPS.filter(gone).length) : 0;
-      const value = streak * 100 + tip + uncovers(gone, i) * 300
-        + best(played | bit, count + 1, view.cards[i], open).value;
+      const others = open.filter((c) => c !== i && !((played >> open.indexOf(c)) & 1)).map((c) => view.cards[c]);
+      const next = piles.with(pileFor(view.cards[i], piles, others), view.cards[i]);
+      const extra = streak % COMBO === 0 && view.piles.length < MAX_PILES ? 500 : 0; // neue Ablage
+      const value = streak * 100 + tip + extra + uncovers(gone, i) * 300
+        + best(played | bit, count + 1, next, open).value;
       if (value > result.value) result = { value, move: i };
     }
     known.set(key, result);
     return result;
   }
-  return best(0, 0, view.waste, fitting).move;
+  return best(0, 0, view.piles, fitting).move;
 }

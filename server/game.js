@@ -9,6 +9,8 @@ export const ROWS = [3, 6, 9, 10];
 export const TABLEAU_SIZE = 28;
 export const TIPS = [0, 1, 2];
 export const STOCK_SIZE = 12; // so viele Karten kann man pro Runde ziehen
+export const MAX_PILES = 3; // so viele offene Ablagekarten kann es gleichzeitig geben
+export const COMBO = 3; // je so viele Karten in Serie springt die nächste Ablage auf
 export const STOCK_CARD_BONUS = 500; // je übrige Stapelkarte, nur wenn alles abgeräumt ist
 
 const ROW_START = [0, 3, 9, 18];
@@ -43,13 +45,37 @@ export function isNeighbour(a, b) {
   return diff === 1 || diff === 12;
 }
 
+export const fits = (card, piles) => piles.some((top) => isNeighbour(card, top));
+
+/**
+ * Auf welche Ablage eine Karte kommt. Passt sie auf mehrere, dann dorthin, wo danach die
+ * meisten der sichtbaren offenen Karten spielbar bleiben; bei Gleichstand möglichst links.
+ * open: die übrigen offenen Karten vor dem Zug, damit frisch Aufgedecktes nichts verrät.
+ */
+export function pileFor(card, piles, open) {
+  let best = -1;
+  let most = -1;
+  piles.forEach((top, p) => {
+    if (!isNeighbour(card, top)) return;
+    const after = piles.with(p, card);
+    const playable = open.filter((c) => fits(c, after)).length;
+    if (playable > most) [best, most] = [p, playable];
+  });
+  return best;
+}
+
 export class Board {
-  /** deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel; die letzten 11 bleiben aus dem Spiel. */
+  /**
+   * deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel, 2 Zusatzkarten;
+   * die letzten 9 bleiben aus dem Spiel.
+   */
   constructor(deck) {
     if (deck.length !== 52 || new Set(deck).size !== 52) throw new Error('Ungültiges Kartendeck');
     this.tableau = deck.slice(0, TABLEAU_SIZE); // null = abgeräumt
-    this.waste = deck[TABLEAU_SIZE];
-    this.stock = deck.slice(TABLEAU_SIZE + 1, TABLEAU_SIZE + 1 + STOCK_SIZE);
+    this.piles = [deck[TABLEAU_SIZE]]; // oberste Karte jeder offenen Ablage
+    const extras = TABLEAU_SIZE + 1 + STOCK_SIZE;
+    this.stock = deck.slice(TABLEAU_SIZE + 1, extras);
+    this.extras = deck.slice(extras, extras + MAX_PILES - 1);
     this.streak = 0;
     this.score = 0;
     this.finished = null; // null | 'cleared' | 'stuck'
@@ -69,7 +95,7 @@ export class Board {
 
   canPlay(i) {
     return Number.isInteger(i) && i >= 0 && i < TABLEAU_SIZE && this.isFree(i)
-      && isNeighbour(this.tableau[i], this.waste);
+      && fits(this.tableau[i], this.piles);
   }
 
   hasMoves() {
@@ -79,7 +105,12 @@ export class Board {
   /** Spielt Turmkarte i. Liefert das Ergebnis oder null, wenn der Zug ungültig ist. */
   play(i) {
     if (this.finished || !this.canPlay(i)) return null;
-    this.waste = this.tableau[i];
+    const card = this.tableau[i];
+    const open = this.tableau.filter((_, k) => k !== i && this.isFree(k));
+    const pile = pileFor(card, this.piles, open);
+    // Die zuletzt gespielte oder gezogene Karte liegt immer obenauf. Deshalb geht jeder
+    // Lösungsweg, der mit einer Ablage auskommt, auch mit den zusätzlichen auf.
+    this.piles[pile] = card;
     this.tableau[i] = null;
     this.streak += 1;
 
@@ -89,15 +120,18 @@ export class Board {
     const clearBonus = cleared ? this.stock.length * STOCK_CARD_BONUS : 0;
     this.score += points + towerBonus + clearBonus;
 
+    const opened = !cleared && this.streak % COMBO === 0 && this.piles.length < MAX_PILES;
+    if (opened) this.piles.push(this.extras.shift());
+
     if (cleared) this.finished = 'cleared';
     else if (!this.hasMoves()) this.finished = 'stuck';
-    return { kind: 'play', index: i, points, towerBonus, clearBonus };
+    return { kind: 'play', index: i, pile, opened, points, towerBonus, clearBonus };
   }
 
-  /** Zieht vom Nachziehstapel; beendet die Serie. */
+  /** Zieht vom Nachziehstapel auf die erste Ablage; beendet die Serie, die anderen Ablagen bleiben. */
   draw() {
     if (this.finished || this.stock.length === 0) return null;
-    this.waste = this.stock.shift();
+    this.piles[0] = this.stock.shift();
     this.streak = 0;
     if (!this.hasMoves()) this.finished = 'stuck';
     return { kind: 'draw' };
@@ -107,7 +141,7 @@ export class Board {
   view() {
     return {
       cards: this.tableau.map((c, i) => (c === null ? null : this.isFree(i) ? c : FACE_DOWN)),
-      waste: this.waste,
+      piles: [...this.piles],
       stock: this.stock.length,
       streak: this.streak,
       score: this.score,

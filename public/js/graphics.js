@@ -109,6 +109,17 @@ export function tally(count) {
   return `<svg class="tally" viewBox="0 0 ${width} 20" width="${width}" height="20" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
+/** Zwei gekreuzte Ketten vor einer Ablage, die noch zu ist. */
+export function chains() {
+  let links = '';
+  for (let i = 0; i < 9; i++) {
+    const y = 11 + i * 14.750;
+    links += i % 2 ? `<path d="M70 ${y - 9}v18"/>` : `<ellipse cx="70" cy="${y}" rx="5.500" ry="10"/>`;
+  }
+  const chain = (turn) => `<g class="chain"><g transform="rotate(${turn} 50 70) translate(-20 0)">${links}</g></g>`;
+  return `<svg class="chains" viewBox="0 0 100 140" aria-hidden="true">${chain(33)}${chain(-33)}</svg>`;
+}
+
 /** Alles vorab laden, damit beim Aufdecken nichts nachlädt. */
 export function preloadImages() {
   const names = ['paper', 'back', 'back-tall', 'back-small'];

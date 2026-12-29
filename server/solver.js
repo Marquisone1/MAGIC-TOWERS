@@ -7,6 +7,9 @@ import { Board, COVERED_BY, STOCK_SIZE, TABLEAU_SIZE, isNeighbour, rankOf, shuff
 /** Eintrag „ziehen“ in einer Zugliste; alle anderen Einträge sind Plätze im Turm. */
 export const DRAW = -1;
 
+// Gesucht wird mit einer einzigen Ablage. Wer unterwegs weitere öffnet, hat es nur leichter:
+// Jeder so gefundene Weg gilt auch dann (siehe Board.play).
+//
 // Etwa jede dritte Verteilung ist lösbar, gut jede fünfte wird innerhalb der Grenze gelöst.
 // Dass alle Versuche scheitern, passiert so rechnerisch einmal in rund einer Million Runden.
 const NODES_PER_DEAL = 4096;

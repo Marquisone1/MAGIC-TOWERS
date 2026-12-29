@@ -94,7 +94,8 @@ input::placeholder { color: #a39a8a; }
 
 .page { min-height: 100svh; grid-template-rows: minmax(250px, 1fr) auto; }
 #lobby { grid-template-rows: minmax(150px, 1fr) auto; }
-.scene { background: url(/art/title.webp) 46% 22% / cover; }
+.scene { position: relative; overflow: hidden; }
+.scene::before { content: ""; position: absolute; inset: 0; background: url(/art/title.webp) 46% 22% / cover; transform-origin: 50% 80%; animation: breathe 36s ease-in-out infinite alternate; }
 .page .panel {
   position: relative; display: grid; gap: 1.1rem; padding: 1.5rem 1.4rem calc(1.2rem + env(safe-area-inset-bottom));
   box-shadow: 0 -2px 14px rgb(4 8 18 / .55);
@@ -143,15 +144,24 @@ input::placeholder { color: #a39a8a; }
   --a: 1.8;      /* Kartenhöhe / Kartenbreite */
   --k: .7;       /* sichtbarer Anteil einer verdeckten Reihe */
   --top: .95;    /* Platz für die Turmspitzen, in Kartenbreiten */
-  --hand-w: clamp(66px, 20vw, 90px);
+  --hand-w: min((100vw - 66px) / 4, 84px);
   --back: url(/art/back-tall.webp);
   --hand-back: url(/art/back-small.webp);
   position: relative; height: 100dvh; overflow: hidden;
   grid-template: "bar" auto "players" auto "board" minmax(0, 1fr) "hand" auto / minmax(0, 1fr);
   background: var(--indigo) url(/art/cloth-tall.webp) 50% 42% / cover;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  touch-action: manipulation; overscroll-behavior: none;
+  touch-action: manipulation; overscroll-behavior: none; isolation: isolate;
 }
+/* Hintergrund: gedruckte Wolken ziehen sehr langsam vorbei, ab und zu fällt ein Stern. */
+.drift { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.drift i {
+  position: absolute; left: 0; top: 13%; width: max(330px, 38vw); aspect-ratio: 64/15; opacity: .13;
+  background: url(/art/cloud-0.svg) center / contain no-repeat; animation: drift 150s -40s linear infinite;
+}
+.drift i:nth-child(2) { top: 46%; width: max(250px, 27vw); opacity: .09; background-image: url(/art/cloud-1.svg); animation-duration: 210s; animation-delay: -150s; }
+.drift i:nth-child(3) { top: 72%; width: max(380px, 44vw); opacity: .1; animation-duration: 180s; animation-delay: -95s; }
+.drift b { position: absolute; left: 72%; top: 6%; width: 90px; height: 2px; background: linear-gradient(90deg, var(--cream), transparent); opacity: 0; animation: shoot 31s 9s infinite; }
 body[data-screen="game"] { overflow: hidden; }
 
 .bar {
@@ -207,7 +217,8 @@ body[data-screen="game"] { overflow: hidden; }
   position: absolute; width: calc(13px * var(--z)); aspect-ratio: 1; margin: -6px; background: var(--cream); clip-path: var(--star);
   opacity: .3; transition: background-color .25s, opacity .25s, scale .35s cubic-bezier(.3, 2, .5, 1);
 }
-.sky i.lit { background: var(--ochre); opacity: 1; scale: 1.5; }
+.sky .twinkle { animation: twinkle 6s ease-in-out infinite; }
+.sky i.lit { animation: none; background: var(--ochre); opacity: 1; scale: 1.5; }
 
 .field {
   --s: min((100cqw - 8px) / 10, (100cqh - 14px) / (.94 * (var(--top) + var(--a) * (1 + 3 * var(--k)))), 128px);
@@ -294,7 +305,18 @@ body[data-screen="game"] { overflow: hidden; }
 .piles { display: flex; gap: .8rem; }
 .pile { position: relative; width: var(--w); height: calc(var(--w) * var(--a)); }
 .pile::before { content: ""; position: absolute; inset: 0; border: 2px dashed rgb(232 227 212 / .4); border-radius: 6px; }
-.waste { z-index: 20; pointer-events: none; } /* fliegende Karten dürfen keine Tipps abfangen */
+.wastes { display: flex; gap: inherit; position: relative; z-index: 20; pointer-events: none; } /* fliegende Karten dürfen keine Tipps abfangen */
+/* Noch verschlossen: gekreuzte Ketten, die beim Öffnen auseinanderfallen */
+.chains { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--faded); stroke-width: 4.2; stroke-linecap: round; opacity: .62; }
+.chain { transform-origin: 50% 0; }
+.open .chain { opacity: 0; transform: translateY(46px) rotate(16deg); transition: transform .42s cubic-bezier(.5, 0, .9, .6), opacity .42s ease-in; }
+.open .chain + .chain { transform: translateY(46px) rotate(-16deg); }
+/* Combo-Rohr: drei Füllungen, dann springt die nächste Kette auf */
+.combo { display: flex; flex-direction: column-reverse; gap: 2px; width: 12px; padding: 2px; border: 1.5px solid rgb(232 227 212 / .55); border-radius: 6px; }
+.combo i { flex: 1; border-radius: 2px; background: var(--red); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s cubic-bezier(.3, 1.4, .5, 1); }
+.combo i:first-child { border-radius: 2px 2px 4px 4px; }
+.combo i:last-child { border-radius: 4px 4px 2px 2px; }
+.combo i.on { transform: none; }
 .waste .card { position: absolute; inset: 0; transform-origin: 0 0; }
 .stock { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .pilecards {
@@ -318,11 +340,18 @@ body[data-screen="game"] { overflow: hidden; }
 .tally { display: block; max-width: 100%; }
 .tally path { fill: none; stroke: var(--ochre); stroke-width: 2.4; stroke-linecap: round; }
 .meter .sub { height: 20px; line-height: 20px; white-space: nowrap; }
+/* Hochkant: Werte in einer Zeile über den Karten, damit alle Ablagen Platz haben */
+@media (max-aspect-ratio: 6/5) {
+  #game .hand { grid-template: "streak points" auto "piles piles" auto / 1fr auto; gap: .35rem .8rem; }
+  .piles { grid-area: piles; justify-self: center; }
+  .meter, .meter.right { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: .45rem; }
+  .meter .marks { align-self: center; min-width: 0; }
+}
 @media (max-width: 599px) and (orientation: portrait) {
-  .hand { gap: .5rem; }
+  .piles { gap: .4rem; }
   .pop.big { font-size: 2.3rem; }
-  .meter b { font-size: min(1.9rem, 7.4vw); }
-  .meter .sub { font-size: min(1rem, 4vw); }
+  .meter b { font-size: 1.7rem; }
+  .meter .sub { display: none; }
 }
 .paused .hand { opacity: .6; }
 
@@ -337,7 +366,7 @@ body[data-screen="game"] { overflow: hidden; }
 /* Querformat auf dem Handy: Spielstand links, Hand rechts */
 @media (orientation: landscape) and (max-height: 520px) {
   #game {
-    --a: 1.42; --k: .56; --top: .5; --hand-w: clamp(60px, 9.4vw, 80px); --back: url(/art/back-small.webp);
+    --a: 1.42; --k: .56; --top: .5; --hand-w: min(6.8vw, (100dvh - 100px) / 4.3, 64px); --back: url(/art/back-small.webp);
     background-image: url(/art/cloth-wide.webp);
     grid-template: "bar board hand" auto "players board hand" minmax(0, 1fr) / 150px minmax(0, 1fr) auto;
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -355,7 +384,9 @@ body[data-screen="game"] { overflow: hidden; }
   .players:is([data-count="5"], [data-count="6"]) .dots { display: none; }
   .done { display: none; }
   .hand { grid-template-columns: auto; align-content: center; padding: .3rem .8rem; gap: .5rem; justify-items: center; }
-  .piles { flex-direction: column-reverse; }
+  .piles { gap: .4rem; align-items: center; }
+  .combo { height: calc(var(--w) * var(--a)); }
+  .wastes { flex-direction: column; }
   .meter, .meter.right { justify-self: center; grid-auto-flow: column; gap: .4rem; align-items: baseline; }
   .meter b { font-size: 1.4rem; }
   .meter .sub, .marks { display: none; }
@@ -363,7 +394,7 @@ body[data-screen="game"] { overflow: hidden; }
 
 /* Tablet und PC: der gedruckte Rand des Tuchs wird sichtbar */
 @media (min-width: 600px) and (min-height: 521px) {
-  #game { --a: 1.45; --k: .55; --top: 1; --hand-w: clamp(88px, 12vh, 124px); --back: url(/art/back.webp); --hand-back: var(--back); --rim: 34px; padding: var(--rim); }
+  #game { --a: 1.45; --k: .55; --top: 1; --hand-w: min(clamp(88px, 12vh, 124px), (100vw - 460px) / 5.6); --back: url(/art/back.webp); --hand-back: var(--back); --rim: 34px; padding: var(--rim); }
   #game::before { content: ""; position: absolute; inset: 8px; border: var(--rim) solid; border-image: url(/art/border.svg) 44 round; opacity: .62; pointer-events: none; }
   .bar { padding: .5rem 1rem 0; }
   .clock { font-size: 2.8rem; }
@@ -375,6 +406,9 @@ body[data-screen="game"] { overflow: hidden; }
   .piles { gap: 1.2rem; }
   .meter b { font-size: 3rem; }
   .meter .label { font-size: 1.2rem; }
+}
+@media (min-width: 600px) and (min-height: 521px) and (max-aspect-ratio: 6/5) {
+  #game { --hand-w: min(clamp(88px, 12vh, 124px), (100vw - 200px) / 4); }
 }
 @media (min-aspect-ratio: 6/5) and (min-height: 521px) {
   #game { background-image: url(/art/cloth-wide.webp); }
@@ -481,6 +515,10 @@ dialog li::before { content: ""; position: absolute; left: 0; top: .28em; width:
 
 /* ---------- Bewegung ---------- */
 
+@keyframes drift { from { transform: translateX(-110%); } to { transform: translateX(110vw); } }
+@keyframes twinkle { 50% { opacity: .75; } }
+@keyframes shoot { 0%, 96.5% { opacity: 0; transform: rotate(-24deg) translateX(0); } 97.2% { opacity: .8; } 99%, 100% { opacity: 0; transform: rotate(-24deg) translateX(-34vw); } }
+@keyframes breathe { to { transform: scale(1.05); } }
 @keyframes bump { 40% { transform: scale(1.18); } }
 @keyframes nope { 25% { transform: translateX(-.09em); } 50% { transform: translateX(.08em); } 75% { transform: translateX(-.05em); } }
 @keyframes deal { from { opacity: 0; transform: translateY(-1.2em); } }
@@ -492,5 +530,8 @@ dialog li::before { content: ""; position: absolute; left: 0; top: .28em; width:
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
-  .pop { animation: none; }
+  .pop, .sky .twinkle, .drift b, .scene::before { animation: none; }
+  .drift i { animation: none; transform: translateX(8vw); }
+  .drift i:nth-child(2) { transform: translateX(58vw); }
+  .drift i:nth-child(3) { transform: translateX(30vw); }
 }

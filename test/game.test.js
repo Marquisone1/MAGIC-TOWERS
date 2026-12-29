@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Board, COVERED_BY, FACE_DOWN, ROWS, STOCK_CARD_BONUS, STOCK_SIZE, isNeighbour, shuffledDeck } from '../server/game.js';
+import { Board, COVERED_BY, FACE_DOWN, ROWS, STOCK_CARD_BONUS, STOCK_SIZE, isNeighbour, pileFor, shuffledDeck } from '../server/game.js';
 
 const A = 0, TWO = 1, THREE = 2, SEVEN = 6, EIGHT = 7, Q = 11, K = 12;
 
@@ -15,7 +15,7 @@ function deckWith(fixed) {
 function boardWith({ cards, waste, stock = [] }) {
   const board = new Board(shuffledDeck());
   board.tableau = Array.from({ length: 28 }, (_, i) => cards[i] ?? null);
-  board.waste = waste;
+  board.piles = [waste].flat();
   board.stock = [...stock];
   return board;
 }
@@ -32,7 +32,7 @@ test('Aufbau: Reihen 3/6/9/10, 28 Turmkarten, 1 Ablage, 12 im Stapel', () => {
   assert.deepEqual(ROWS, [3, 6, 9, 10]);
   assert.equal(board.cardsLeft, 28);
   assert.equal(STOCK_SIZE, 12);
-  assert.deepEqual([...board.tableau, board.waste, ...board.stock], deck.slice(0, 41)); // 11 bleiben draußen
+  assert.deepEqual([...board.tableau, ...board.piles, ...board.stock, ...board.extras], deck.slice(0, 43)); // 9 bleiben draußen
 });
 
 test('Ungültige Decks werden abgelehnt', () => {
@@ -47,11 +47,11 @@ test('Genau 12 Karten lassen sich ziehen, in der Reihenfolge des Decks', () => {
   for (let n = 0; n < 12; n++) {
     assert.equal(board.finished, null);
     assert.deepEqual(board.draw(), { kind: 'draw' });
-    assert.equal(board.waste, deck[29 + n]);
+    assert.deepEqual(board.piles, [deck[29 + n]]);
     assert.equal(board.view().stock, 11 - n);
   }
   assert.equal(board.draw(), null);
-  assert.equal(board.waste, deck[40]);
+  assert.deepEqual(board.piles, [deck[40]]);
   assert.equal(board.score, 0); // Ziehen allein bringt nie Punkte
 });
 
@@ -118,7 +118,7 @@ test('Serie: 100, 200, 300 – Nachziehen setzt zurück', () => {
   assert.equal(board.score, 600);
   board.draw();
   assert.equal(board.streak, 0);
-  assert.equal(board.waste, 8);
+  assert.equal(board.piles[0], 8);
   assert.equal(board.stock.length, 11);
   assert.equal(board.play(21).points, 100);
   assert.equal(board.score, 700);
@@ -126,7 +126,7 @@ test('Serie: 100, 200, 300 – Nachziehen setzt zurück', () => {
 
 test('Turmspitzen: 1000, 2000, 3000 in beliebiger Reihenfolge, zusätzlich zur Serie', () => {
   const board = boardWith({ cards: { 2: 5, 0: 6, 1: 7 }, waste: 4 });
-  assert.deepEqual(board.play(2), { kind: 'play', index: 2, points: 100, towerBonus: 1000, clearBonus: 0 });
+  assert.deepEqual(board.play(2), { kind: 'play', index: 2, pile: 0, opened: false, points: 100, towerBonus: 1000, clearBonus: 0 });
   assert.equal(board.play(0).towerBonus, 2000);
   assert.equal(board.play(1).towerBonus, 3000);
   assert.equal(board.score, 600 + 6000);
@@ -165,6 +165,56 @@ test('Ende: erst festgefahren, wenn Stapel leer ist und keine Karte passt', () =
   assert.equal(open.finished, null);
   open.play(1);
   assert.equal(open.finished, 'stuck');
+});
+
+test('Zusatzkarten: nach 3 und 6 Karten in Serie, höchstens drei Ablagen', () => {
+  // Von rechts unten nach oben eine einzige Serie; Zusatzkarten sind 41 und 42.
+  const deck = [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
+  const board = new Board(deck);
+  for (let n = 1; n <= 28; n++) {
+    const last = deck[28 - n];
+    const event = board.play(28 - n);
+    assert.equal(event.opened, [3, 6].includes(n), `Karte ${n}`);
+    assert.equal(board.piles.length, Math.min(3, 1 + Math.floor(n / 3)));
+    assert.equal(board.piles[event.pile], last);
+    if (event.opened) assert.equal(board.piles.at(-1), 40 + n / 3);
+  }
+  assert.equal(board.finished, 'cleared');
+  assert.equal(board.score, 40_600 + 6000 + 6000);
+});
+
+test('Zusatzkarten: Ziehen setzt die Serie zurück, die Ablagen bleiben', () => {
+  const board = boardWith({ cards: { 18: 5, 19: 6, 20: 7, 27: K }, waste: 4, stock: [20, 21] });
+  board.extras = [Q, 22, 23];
+  board.play(18); board.play(19);
+  assert.equal(board.play(20).opened, true);
+  assert.deepEqual(board.view().piles, [7, Q]);
+  board.draw();
+  assert.deepEqual([board.piles, board.streak], [[20, Q], 0]);
+  assert.deepEqual(board.play(27).pile, 1); // König passt nur auf die Dame rechts
+  assert.equal(board.finished, 'cleared');
+});
+
+test('Zusatzkarten: zwei Karten und eine nach dem Ziehen öffnen nichts', () => {
+  const board = boardWith({ cards: { 18: 5, 19: 6, 20: 7, 27: K }, waste: 4, stock: [8 + 13, 21] });
+  board.play(18); board.play(19); board.draw();
+  assert.equal(board.play(20).opened, false);
+  assert.equal(board.piles.length, 1);
+});
+
+test('Passt eine Karte auf mehrere Ablagen, bleibt möglichst viel spielbar', () => {
+  assert.equal(pileFor(5, [4, 6], []), 0); // gleich gut: links
+  assert.equal(pileFor(5, [4, 6], [3]), 1); // die 4 wird noch gebraucht
+  assert.equal(pileFor(5, [4, 6], [7]), 0);
+  assert.equal(pileFor(5, [9, 6], []), 1);
+  assert.equal(pileFor(5, [9, 10], []), -1);
+});
+
+test('Festgefahren erst, wenn auf keine der Ablagen etwas passt', () => {
+  const board = boardWith({ cards: { 0: SEVEN, 1: K }, waste: [THREE, EIGHT], stock: [] });
+  assert.equal(board.hasMoves(), true);
+  board.play(0);
+  assert.equal(board.finished, 'stuck');
 });
 
 test('500 zufällige Partien: Kartenzahl und Punkte bleiben stimmig', () => {

@@ -102,6 +102,10 @@ async function specials() {
   for (let i = 26; i >= 0; i--) {
     await a.waitForSelector(`.card.up[data-i="${i}"]`);
     await tapAt(a, i);
+    // Je drei Karten in Serie springt eine Kette auf, bis drei Ablagen offen sind.
+    const piles = Math.min(3, 1 + Math.floor((28 - i) / 3));
+    await a.waitForFunction((n) => document.querySelectorAll('#waste .open').length === n
+      && document.querySelector('#waste').getAttribute('aria-label').split(', ').length === n, piles);
     if (i === 0) {
       await a.waitForTimeout(550);
       await a.screenshot({ path: `${SHOTS}alles-abgeraeumt.png` });
@@ -109,6 +113,7 @@ async function specials() {
   }
   await a.waitForFunction(() => document.querySelector('#players .me .score').textContent === '52.600');
   assert.match(await a.textContent('#note'), /abgeräumt/);
+  log('Zusatzkarten: nach 3 und 6 Karten in Serie geht je eine Ablage auf');
   log('Alle Türme in einer Serie: 40.600 + 6.000 + 12 × 500 = 52.600 Punkte');
 }
 
@@ -140,13 +145,17 @@ async function sizes() {
         cards: [...document.querySelectorAll('#field .card')].map(box),
         hand: box(document.querySelector('#stock')),
         waste: box(document.querySelector('#waste')),
+        piles: [...document.querySelectorAll('#waste .pile')].map(box),
+        endless: document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length,
         chips: [...document.querySelectorAll('.chip')].map(box),
         spill: [...document.querySelectorAll('.chip, .chip .info, .meter')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
     });
     const inside = (r) => r.left >= -1 && r.right <= size.width + 1 && r.top >= -1 && r.bottom <= size.height + 1;
-    assert.ok([...layout.cards, layout.hand, layout.waste, ...layout.chips].every(inside), `${name}: etwas ragt hinaus`);
+    assert.ok([...layout.cards, layout.hand, layout.waste, ...layout.piles, ...layout.chips].every(inside), `${name}: etwas ragt hinaus`);
+    assert.equal(layout.piles.length, 3);
+    assert.equal(layout.endless > 0, names[i - 1] !== 'Jo', `${name}: Hintergrund bewegt sich nur, wenn erwünscht`);
     assert.deepEqual(layout.spill, [], `${name}: Text läuft über`);
     assert.ok(layout.overflow <= 0, `${name}: waagerechtes Scrollen`);
     const hit = (r, q) => r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom;

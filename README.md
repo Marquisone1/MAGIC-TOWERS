@@ -26,9 +26,12 @@ Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und 
 
 ## Runden und Punkte
 
-- 41 der 52 Karten sind im Spiel: 28 in den Türmen, eine offene Ablagekarte und 12 zum Nachziehen. Die übrigen 11 bleiben draußen.
+- 43 der 52 Karten sind im Spiel: 28 in den Türmen, eine offene Ablagekarte, 12 zum Nachziehen und 2 Zusatzkarten. Die übrigen 9 bleiben draußen.
+- Nach 3 und 6 Karten in einer Serie springt rechts die nächste Kette auf und eine Zusatzkarte kommt dazu. So liegen bis zu drei Ablagekarten gleichzeitig offen, und jede ist bespielbar. Bis alle offen sind, zählt jede neue Serie wieder von vorn; auch zwei kurze Serien zu je drei Karten öffnen also alles.
+- Offene Ablagen bleiben bis zum Rundenende. Ziehen beendet die Serie, die gezogene Karte kommt auf die erste Ablage.
+- Passt eine Karte auf mehrere Ablagen, legt der Server sie dorthin, wo danach die meisten sichtbaren Karten spielbar bleiben, sonst möglichst weit links.
 - Wer alle Türme abräumt, bekommt 500 Punkte für jede Karte, die noch im Nachziehstapel liegt. Läuft die Zeit ab oder geht nichts mehr, gibt es dafür nichts.
-- Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
+- Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen, sogar ohne die Zusatzkarten. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
 - Zwischen den Runden zeigt eine Grafik, wer wann wie viele Punkte gemacht hat.
 
 ## Bots
@@ -37,9 +40,9 @@ Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie
 
 | Stärke | Spielweise | Punkte je Runde im Schnitt |
 |---|---|---|
-| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 3.200 |
-| mittel | deckt bevorzugt neue Karten auf | rund 7.300 |
-| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 9.800 |
+| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 6.000 |
+| mittel | deckt bevorzugt neue Karten auf | rund 14.600 |
+| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 20.200 |
 
 (Gemessen über 1.500 Verteilungen.) Sind alle Menschen mit der Runde fertig, spielen die Bots fünfmal so schnell zu Ende. Ist der Raum voll, macht ein Bot Platz, sobald ein Mensch beitritt.
 

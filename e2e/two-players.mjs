@@ -35,9 +35,9 @@ const ORDER = ['Ass', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Bube', 'Dam
 async function move({ page }) {
   const target = await page.evaluate((order) => {
     const rank = (label) => order.indexOf(label.split(' ').at(-1));
-    const waste = rank(document.querySelector('#waste').getAttribute('aria-label'));
+    const piles = document.querySelector('#waste').getAttribute('aria-label').split(', ').map(rank);
     const cards = [...document.querySelectorAll('#field .card.up:not(.gone)')];
-    const hit = cards.find((c) => [1, 12].includes(Math.abs(rank(c.getAttribute('aria-label')) - waste)));
+    const hit = cards.find((c) => piles.some((top) => [1, 12].includes(Math.abs(rank(c.getAttribute('aria-label')) - top))));
     const el = hit ?? document.querySelector('#stock:not(:disabled)');
     if (!el) return null;
     const r = el.getBoundingClientRect();
