@@ -293,7 +293,30 @@ function renderGap() {
   if ($('gap').lastChild?.textContent !== state.text) $('gap').replaceChildren(...(room.cut ? [h('span', { html: skull() })] : []), h('span', {}, state.text));
 }
 
+const minutes = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`;
+
+/** Rundenzeit: Wer den Raum leitet, wählt; die anderen sehen, was gilt. */
+function timePicker() {
+  return h('div', { class: 'times', role: 'group', 'aria-label': 'Zeit je Runde' },
+    h('span', {}, 'Rundenzeit:'), h('b', {}),
+    room.roundTimes.map((time) => h('button', { class: 'link', type: 'button', 'data-time': time,
+      onclick: () => net.send('setTime', { time }) }, minutes(time))));
+}
+
+function updateTimes() {
+  for (const el of document.querySelectorAll('.times')) {
+    el.querySelector('b').hidden = isHost();
+    el.querySelector('b').textContent = `${minutes(room.roundTime)} Minuten`;
+    for (const button of el.querySelectorAll('button')) {
+      button.hidden = !isHost();
+      button.setAttribute('aria-pressed', Number(button.dataset.time) === room.roundTime);
+    }
+  }
+}
+
 function renderLobby() {
+  if (!$('lobby-time').hasChildNodes()) $('lobby-time').append(timePicker());
+  updateTimes();
   const cards = [...room.code].map((digit, i) =>
     h('span', { class: `digit ${i < 2 ? 'red' : ''}`, 'aria-hidden': 'true' },
       h('b', {}, digit), h('span', { html: suitSvg(i) })));
@@ -558,6 +581,7 @@ function buildResults() {
     h('div', { class: 'tally-up' },
       !final && verdict(ranking),
       h('table', {}, h('thead', {}, head), h('tbody', {}, rows)),
+      final && timePicker(),
       h('button', { id: 'btn-ready', class: 'btn primary wide', type: 'button', onclick: () => net.send('ready') },
         final ? 'Nochmal spielen' : 'Weiter'),
       h('p', { id: 'ready-hint', class: 'hint' }),
@@ -593,6 +617,7 @@ function updateReady() {
   const button = $('btn-ready');
   if (!button) return;
   const final = room.phase === 'gameEnd';
+  if (final) updateTimes();
   const mine = self();
   // In der Pause warten alle nur auf die Überlebenden; sind das nur noch Bots, auf die Zuschauer.
   const people = room.players.filter((p) => p.connected && !p.bot);

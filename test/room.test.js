@@ -1,9 +1,9 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUNDS, Room } from '../server/room.js';
+import { ROUNDS, ROUND_TIMES, Room } from '../server/room.js';
 import { DRAW, chainDeal } from '../server/solver.js';
 
-const COUNTDOWN = 3500, ROUND = 180_000, PAUSE = 25_000;
+const COUNTDOWN = 3500, ROUND = 120_000, PAUSE = 25_000;
 
 function client(room, name) {
   const inbox = [];
@@ -250,8 +250,8 @@ test('Leere Räume werden nach einer Weile aufgeräumt', () => {
   assert.equal(room.isDead(), true);
 });
 
-test('Eine Partie in voller Länge übersteht alle Fristen, auch wenn nie jemand tippt', () => {
-  const { room, clients: [a] } = runningRoom();
+test('Die längste Partie übersteht alle Fristen, auch wenn nie jemand tippt', () => {
+  const { room, clients: [a] } = runningRoom(['Anna', 'Ben'], { timing: { round: Math.max(...ROUND_TIMES) } });
   let seconds = 0;
   while (room.phase !== 'gameEnd') {
     mock.timers.tick(1000);
@@ -422,8 +422,30 @@ test('Clients erfahren weder den Lösungsweg noch Karten über den Raumstand', (
   playOut(room, a.player);
   mock.timers.tick(ROUND);
   assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'cut', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
-    'phase', 'players', 'ranking', 'remaining', 'round', 'rounds', 't', 'timeline']);
+    'phase', 'players', 'ranking', 'remaining', 'round', 'roundTime', 'roundTimes', 'rounds', 't', 'timeline']);
   assert.deepEqual(Object.keys(a.last('board')).sort(),
     ['cards', 'event', 'finished', 'of', 'piles', 'round', 'score', 'stock', 'streak', 't', 'tempo', 'towers']);
   for (const p of a.last('room').timeline.players) assert.deepEqual(Object.keys(p), ['id', 'name', 'points']);
+});
+
+test('Rundenzeit: nur der Host stellt sie ein, nur zwischen Partien und nur auf angebotene Werte', () => {
+  const room = new Room('1234');
+  const a = client(room, 'Anna'), b = client(room, 'Ben');
+  assert.equal(a.last('room').roundTime, ROUND);
+  assert.equal(room.setTime(b.player, 60_000), 'timeByHost');
+  for (const odd of [0, 1, -60_000, '60000', null, undefined, NaN, Infinity, {}]) assert.equal(room.setTime(a.player, odd), null);
+  assert.equal(a.last('room').roundTime, ROUND);
+  assert.equal(room.setTime(a.player, 60_000), null);
+  assert.equal(b.last('room').roundTime, 60_000);
+
+  room.start(a.player);
+  mock.timers.tick(COUNTDOWN);
+  assert.equal(room.setTime(a.player, 90_000), 'running');
+  assert.equal(a.last('room').duration, 60_000);
+  mock.timers.tick(59_999);
+  assert.equal(room.phase, 'playing');
+  mock.timers.tick(1);
+  assert.equal(room.phase, 'roundEnd');
+  assert.equal(a.last('room').timeline.duration, 60_000);
+  assert.equal(new Room('5678').timing.round, ROUND, 'andere Räume bleiben bei ihrer Zeit');
 });

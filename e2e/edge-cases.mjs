@@ -227,7 +227,7 @@ async function sheets() {
             return { id, name, place: 1, rounds, total: score * rounds.length, cleared: false };
           }).sort((a, b) => b.total - a.total);
           const room = {
-            t: 'room', code: '1234', round: final ? 10 : 9, rounds: 10, duration: 180_000, hostId: 'p0', minPlayers: 2, maxPlayers: 6,
+            t: 'room', code: '1234', round: final ? 10 : 9, rounds: 10, duration: 120_000, roundTime: 120_000, roundTimes: [60_000, 120_000], hostId: 'p0', minPlayers: 2, maxPlayers: 6,
             players: players.map(({ id, name }) => ({ id, name, connected: true, ready: false, score: 0, roundScore: 0, streak: 0, cardsLeft: 9, stockLeft: 0, towers: [false, false, false], finished: 'stuck' })),
           };
           say({ ...room, phase: 'playing', remaining: 1000, ranking: null, timeline: null });
@@ -496,6 +496,37 @@ async function skulls() {
   log('Totenkopf: Ansage, Warnung, Ausscheiden, Zuschauen mit Wechsel, Finale zu zweit; Tempo-Rohr läuft leer');
 }
 
+async function times() {
+  const a = await enter('Anna', { width: 320, height: 568 }, '/');
+  const b = await enter('Ben', { width: 740, height: 340 }, new URL(a.url()).pathname);
+  const room = server.rooms.get(new URL(a.url()).pathname.slice(-4));
+  const chosen = () => a.locator('.times [aria-pressed="true"]:visible').textContent();
+  assert.equal(await chosen(), '2:00');
+  await a.click('#lobby [data-time="60000"]');
+  await b.waitForFunction(() => document.querySelector('#lobby .times b').textContent === '1:00 Minuten');
+  await a.waitForFunction(() => document.querySelector('#lobby [data-time="60000"]').getAttribute('aria-pressed') === 'true');
+  assert.equal(await chosen(), '1:00');
+  assert.equal(await b.locator('.times button:visible').count(), 0, 'nur der Host wählt');
+  await a.click('#btn-start');
+  await ready(a);
+  assert.match(await a.textContent('#clock'), /^(1:00|0:5\d)$/);
+
+  // Vor der Revanche lässt sich die Zeit wieder ändern.
+  room.round = 10;
+  room.endRound();
+  await a.click('#results [data-time="90000"]');
+  await b.waitForFunction(() => document.querySelector('#results .times b')?.textContent === '1:30 Minuten');
+  for (const [page, name] of [[a, 'host'], [b, 'gast']]) {
+    await page.locator('#results .times').scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await page.screenshot({ path: `${SHOTS}zeit-${name}.png` });
+  }
+  await a.click('#btn-ready:not(:disabled)');
+  await b.click('#btn-ready:not(:disabled)');
+  await b.waitForFunction(() => /^1:(30|2\d)$/.test(document.querySelector('#clock').textContent));
+  log('Rundenzeit: Host wählt in der Lobby und vor der Revanche, alle sehen und bekommen sie');
+}
+
 async function mood() {
   const context = await browser.newContext({ viewport: { width: 390, height: 750 }, hasTouch: true, locale: 'de-DE' });
   await context.addInitScript(() => {
@@ -551,7 +582,9 @@ async function mood() {
   log('Ton erst nach dem Tippen, Musik abschaltbar, steigende Töne, Turmfeuer, Meldung und roter Himmel am Ende');
 }
 
-const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls(), smooth(), mood()]);
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls(), mood(), times()]);
+// Misst Millisekunden und braucht den Rechner deshalb für sich.
+results.push(...await Promise.allSettled([smooth()]));
 await browser.close();
 await server.close();
 await quick.close();

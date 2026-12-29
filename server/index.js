@@ -39,6 +39,7 @@ const ERRORS = {
   notHost: 'Nur wer den Raum leitet, kann starten.',
   tooFew: 'Es braucht mindestens 2 Spieler.',
   botsByHost: 'Nur wer den Raum leitet, kann Bots dazunehmen oder entfernen.',
+  timeByHost: 'Nur wer den Raum leitet, kann die Zeit ändern.',
   session: 'Dein Platz in diesem Raum ist nicht mehr da.',
   tooMany: 'Zu viele Versuche. Bitte warte eine Minute.',
   busy: 'Der Server ist gerade voll. Versuch es später noch einmal.',
@@ -211,6 +212,10 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
         const problem = room.removeBot(player, id);
         if (problem) fail(problem);
       },
+      setTime({ time }) {
+        const problem = room.setTime(player, time);
+        if (problem) fail(problem);
+      },
       play: ({ card }) => room.play(player, card),
       draw: () => room.draw(player),
       watch: ({ id }) => room.watch(player, id),
@@ -307,7 +312,7 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? '0.0.0.0';
-  // Nur zum Ausprobieren: kürzere Runden, z. B. ROUND_SECONDS=30
+  // Andere Voreinstellung für die Rundenzeit, z. B. ROUND_SECONDS=30 zum Ausprobieren
   const seconds = Number(process.env.ROUND_SECONDS);
   const server = createGameServer({
     trustProxy: process.env.TRUST_PROXY === '1',

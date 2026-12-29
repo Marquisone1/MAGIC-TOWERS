@@ -1,6 +1,6 @@
 # Magic Towers
 
-Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je drei Minuten, dauert also höchstens rund 35 Minuten.
+Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je zwei Minuten, dauert also höchstens rund 25 Minuten. Wer den Raum leitet, kann in der Lobby und vor einer Revanche auch 1:00, 1:30 oder 3:00 wählen.
 
 ```bash
 npm install
@@ -101,7 +101,7 @@ npm run e2e:edge
 | `PORT` | `3000` | Port |
 | `HOST` | `0.0.0.0` | Adresse; hinter einem Proxy `127.0.0.1` |
 | `TRUST_PROXY` | – | `1`, wenn Caddy oder nginx davor steht |
-| `ROUND_SECONDS` | `180` | kürzere Runden zum Ausprobieren |
+| `ROUND_SECONDS` | `120` | voreingestellte Rundenzeit; steht zusätzlich in der Lobby zur Wahl |
 
 Bilder: Die Vorlagen für Hofkarten, Türme, Tuch und Titelbild sind für dieses Spiel mit einem KI-Bildgenerator (ElevenLabs) entstanden und danach auf wenige Druckfarben reduziert. Farbzeichen, Tuchrand, Mond und Kartenrücken-Muster sind selbst gezeichnet.
 

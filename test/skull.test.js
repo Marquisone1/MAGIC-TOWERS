@@ -3,7 +3,7 @@ import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROUNDS, Room } from '../server/room.js';
 
-const COUNTDOWN = 3500, ROUND = 180_000;
+const COUNTDOWN = 3500, ROUND = 120_000;
 const NAMES = ['Anna', 'Ben', 'Cem', 'Dora', 'Eva', 'Finn'];
 
 function client(room, name) {

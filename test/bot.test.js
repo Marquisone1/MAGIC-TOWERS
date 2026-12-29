@@ -5,7 +5,7 @@ import { BOT_NAMES, DRAW, LEVELS, chooseMove, thinkTime } from '../server/bot.js
 import { ROUNDS, Room } from '../server/room.js';
 import { solvableDeck } from '../server/solver.js';
 
-const COUNTDOWN = 3500, ROUND = 180_000;
+const COUNTDOWN = 3500, ROUND = 120_000;
 
 function client(room, name) {
   const inbox = [];

@@ -63,6 +63,7 @@
         <button class="link" type="button" data-bot="mittel">mittel</button>
         <button class="link" type="button" data-bot="schwer">schwer</button>
       </div>
+      <div id="lobby-time"></div>
       <p id="lobby-error" class="error" role="alert" hidden></p>
       <button id="btn-start" class="btn primary wide" type="button">Partie starten</button>
       <p id="lobby-hint" class="hint"></p>
@@ -83,7 +84,7 @@
     <div class="drift" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
     <header class="bar">
       <span id="round-label"></span>
-      <span id="clock" class="clock" role="timer">3:00</span>
+      <span id="clock" class="clock" role="timer">2:00</span>
       <button id="btn-menu" class="btn small" type="button" data-open="menu">Menü</button>
       <span id="moon" class="moon" aria-hidden="true"><i></i></span>
     </header>
@@ -116,7 +117,7 @@
 
   <dialog id="rules">
     <h2 tabindex="-1" autofocus>So wird gespielt</h2>
-    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat zehn Runden zu je höchstens drei Minuten.</p>
+    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat zehn Runden. Eine Runde dauert höchstens zwei Minuten; wer den Raum leitet, kann das vor der Partie ändern.</p>
     <ul>
       <li>Tippe auf eine offene Karte, die genau <b>eins höher oder niedriger</b> ist als eine deiner Ablagekarten. Die Farbe ist egal.</li>
       <li>Es geht im Kreis: König, Ass, 2.</li>

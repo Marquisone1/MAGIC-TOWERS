@@ -11,9 +11,12 @@ export const ROUNDS = 10;
 /** Der Totenkopf: wie viele nach dieser Runde höchstens übrig bleiben. Der Rest schaut zu. */
 export const SURVIVORS = { 7: 4, 8: 3, 9: 2 };
 
+/** Rundenzeiten zur Auswahl, in ms. */
+export const ROUND_TIMES = [60_000, 90_000, 120_000, 180_000];
+
 export const DEFAULT_TIMING = {
   countdown: 3500,
-  round: 3 * 60_000,
+  round: 2 * 60_000,
   tempo: TEMPO,
   roundPause: 25_000, // Zwischenstand mit Punkteverlauf, danach geht es von selbst weiter
   grace: 20_000, // so lange zählt ein getrennter Spieler noch als anwesend
@@ -27,6 +30,8 @@ export class Room {
   constructor(code, { timing = {}, deck = solvableDeck } = {}) {
     this.code = code;
     this.timing = { ...DEFAULT_TIMING, ...timing };
+    // Eine eigene Voreinstellung (ROUND_SECONDS) steht mit zur Wahl.
+    this.roundTimes = [...new Set([...ROUND_TIMES, this.timing.round])].sort((a, b) => a - b);
     this.newDeck = deck;
     this.players = [];
     this.ownerId = null;
@@ -129,6 +134,17 @@ export class Room {
       this.touch();
       this.broadcast();
     }
+    return null;
+  }
+
+  /** Rundenzeit für die nächste Partie. Liefert einen Fehlercode oder null. */
+  setTime(player, time) {
+    if (this.phase !== 'lobby' && this.phase !== 'gameEnd') return 'running';
+    if (player !== this.host) return 'timeByHost';
+    if (!this.roundTimes.includes(time)) return null;
+    this.timing.round = time;
+    this.touch();
+    this.broadcast();
     return null;
   }
 
@@ -457,6 +473,8 @@ export class Room {
       rounds: ROUNDS,
       remaining: this.deadline === null ? null : Math.max(0, this.deadline - Date.now()),
       duration: this.duration,
+      roundTime: this.timing.round,
+      roundTimes: this.roundTimes,
       hostId: this.host?.id ?? null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
