@@ -12,7 +12,7 @@ export const ROUNDS = 10;
 export const SURVIVORS = { 7: 4, 8: 3, 9: 2 };
 
 /** Rundenzeiten zur Auswahl, in ms. */
-export const ROUND_TIMES = [60_000, 90_000, 120_000, 180_000];
+export const ROUND_TIMES = [60_000, 75_000, 90_000, 105_000, 120_000];
 
 export const DEFAULT_TIMING = {
   countdown: 3500,

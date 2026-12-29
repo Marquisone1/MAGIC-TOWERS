@@ -299,8 +299,8 @@ const minutes = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60
 function timePicker() {
   return h('div', { class: 'times', role: 'group', 'aria-label': 'Zeit je Runde' },
     h('span', {}, 'Rundenzeit:'), h('b', {}),
-    room.roundTimes.map((time) => h('button', { class: 'link', type: 'button', 'data-time': time,
-      onclick: () => net.send('setTime', { time }) }, minutes(time))));
+    h('div', {}, room.roundTimes.map((time) => h('button', { class: 'link', type: 'button', 'data-time': time,
+      onclick: () => net.send('setTime', { time }) }, minutes(time)))));
 }
 
 function updateTimes() {

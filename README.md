@@ -1,6 +1,6 @@
 # Magic Towers
 
-Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je zwei Minuten, dauert also höchstens rund 25 Minuten. Wer den Raum leitet, kann in der Lobby und vor einer Revanche auch 1:00, 1:30 oder 3:00 wählen.
+Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je zwei Minuten, dauert also höchstens rund 25 Minuten. Wer den Raum leitet, kann in der Lobby und vor einer Revanche auch 1:00, 1:15, 1:30 oder 1:45 wählen.
 
 ```bash
 npm install

@@ -257,9 +257,9 @@ test('Die längste Partie übersteht alle Fristen, auch wenn nie jemand tippt', 
     mock.timers.tick(1000);
     room.tick();
     assert.equal(room.isDead(), false);
-    assert.ok(++seconds < 36 * 60);
+    assert.ok(++seconds < 26 * 60);
   }
-  assert.ok(seconds > 33 * 60);
+  assert.ok(seconds > 23 * 60);
   assert.equal(a.last('room').ranking[0].rounds.length, 10);
 });
 
@@ -432,6 +432,7 @@ test('Rundenzeit: nur der Host stellt sie ein, nur zwischen Partien und nur auf 
   const room = new Room('1234');
   const a = client(room, 'Anna'), b = client(room, 'Ben');
   assert.equal(a.last('room').roundTime, ROUND);
+  assert.deepEqual(a.last('room').roundTimes, [60_000, 75_000, 90_000, 105_000, 120_000]);
   assert.equal(room.setTime(b.player, 60_000), 'timeByHost');
   for (const odd of [0, 1, -60_000, '60000', null, undefined, NaN, Infinity, {}]) assert.equal(room.setTime(a.player, odd), null);
   assert.equal(a.last('room').roundTime, ROUND);
