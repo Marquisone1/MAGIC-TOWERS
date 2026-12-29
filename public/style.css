@@ -297,7 +297,7 @@ body[data-screen="game"] { overflow: hidden; }
 .field .card:focus-visible { outline: none; }
 .field .card:focus-visible .face { outline: .05em solid var(--ochre); }
 .flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: perspective(6em) rotateY(180deg); }
-.field .flip { transition: transform .36s var(--wait, 0ms) cubic-bezier(.4, 0, .3, 1); }
+.field .up > .flip { transition: transform .36s var(--wait, 0ms) cubic-bezier(.4, 0, .3, 1); }
 .up > .flip { transform: none; }
 .face, .back {
   position: absolute; inset: 0; border-radius: .06em; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;

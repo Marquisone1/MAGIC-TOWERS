@@ -534,12 +534,18 @@ async function times() {
   // Vor der Revanche lässt sich die Zeit wieder ändern.
   room.round = 5;
   const [anna, ben] = room.players;
+  for (let i; !ben.board.finished;) { // damit bei Ben auch obere Karten offen lagen
+    i = ben.board.tableau.findIndex((_, k) => ben.board.canPlay(k));
+    if (i >= 0) room.play(ben, i);
+    else room.draw(ben);
+  }
+  await b.waitForFunction((n) => document.querySelectorAll('#field .card.gone').length === n, 28 - ben.board.cardsLeft);
   Object.assign(anna.feats, { streak: 14, tower: 23_400 });
   Object.assign(ben.feats, { streak: 9, tower: 41_000, triple: 31, close: 3 });
   room.endRound();
   await a.waitForSelector('.honours li');
   const honours = (page) => page.$$eval('.honours li', (list) => list.map((el) => el.textContent.replace(/\s+/g, ' ')));
-  assert.deepEqual(await honours(a), ['Längste Serie 14 KartenDu', 'Schnellster Turm nach 23 SekundenDu', 'Flinkste Hand 31 Karten dreifachBen', 'Knapp daneben 3-mal fast alles wegBen']);
+  assert.deepEqual((await honours(a)).slice(0, 4), ['Längste Serie 14 KartenDu', 'Schnellster Turm nach 23 SekundenDu', 'Flinkste Hand 31 Karten dreifachBen', 'Knapp daneben 3-mal fast alles wegBen']);
   await b.waitForSelector('.honours li');
   assert.match((await honours(b))[0], /Anna$/);
   await a.click('#results [data-value="10"]');
@@ -551,10 +557,28 @@ async function times() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.screenshot({ path: `${SHOTS}zeit-${name}.png` });
   }
+  // Beim nächsten Austeilen darf keine verdeckte Karte ihre alte Vorderseite zeigen, in keinem Bild.
+  await b.evaluate(() => {
+    window.leaks = 0;
+    window.dealt = 0;
+    const look = () => {
+      for (const el of document.querySelectorAll('#field:not(.empty) .card:not(.up):not(.gone)')) {
+        window.dealt += 1;
+        const turned = new DOMMatrix(getComputedStyle(el.querySelector('.flip')).transform).m11 > -0.99;
+        if (turned || el.querySelector('.face').childElementCount) window.leaks += 1;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await a.click('#btn-ready:not(:disabled)');
   await b.click('#btn-ready:not(:disabled)');
   await b.waitForFunction(() => /^1:(30|2\d)$/.test(document.querySelector('#clock').textContent));
   assert.equal(await b.textContent('#round-label'), 'Runde 1 von 10');
+  await ready(b);
+  const { leaks, dealt } = await b.evaluate(() => ({ leaks, dealt }));
+  assert.ok(dealt > 0);
+  assert.equal(leaks, 0, 'verdeckte Karten zeigen Zahlen der letzten Runde');
   log('Auszeichnungen stehen auf der Rangliste, Rundenzahl und Rundenzeit: Host wählt in der Lobby und vor der Revanche, alle sehen und bekommen sie');
 }
 

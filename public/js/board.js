@@ -219,6 +219,10 @@ export class BoardView {
     const up = !gone && value !== DOWN;
     if (up && el.dataset.value !== String(value)) setFace(el.querySelector('.face'), value);
     if (up) el.dataset.value = value;
+    if (value === DOWN && el.dataset.value) { // sonst trüge sie beim Austeilen noch die Zahl der letzten Runde
+      delete el.dataset.value;
+      el.querySelector('.face').replaceChildren();
+    }
     el.classList.toggle('gone', gone);
     if (!gone) el.classList.toggle('up', up);
     el.disabled = !up;
