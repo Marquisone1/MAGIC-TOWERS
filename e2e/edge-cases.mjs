@@ -66,7 +66,9 @@ const tapAt = async (page, i) => {
   const box = await page.locator(`#field .card[data-i="${i}"]`).boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
 };
-const ready = (page) => page.waitForFunction(() => document.querySelectorAll('#field:not(.empty) .card.up').length === 10);
+// Alle zehn offenen Karten sind da und das Austeilen ist fertig geflogen.
+const ready = (page) => page.waitForFunction(() => document.querySelectorAll('#field:not(.empty) .card.up').length === 10
+  && [...document.querySelectorAll('#field .card')].every((card) => !card.getAnimations().length));
 
 async function specials() {
   const size = { width: 390, height: 750 };
