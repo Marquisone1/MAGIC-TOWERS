@@ -32,7 +32,6 @@ const MAX_MESSAGES_PER_SECOND = 25;
 const MAX_LOOKUPS_PER_MINUTE = 40; // je IP: Räume anlegen/suchen, bremst Code-Raten
 
 const ERRORS = {
-  badName: 'Bitte gib einen Namen ein.',
   notFound: 'Diesen Raum gibt es nicht (mehr).',
   running: 'Die Partie läuft schon. Sobald sie zu Ende ist, kannst du beitreten.',
   full: 'Der Raum ist voll – es passen höchstens 6 Spieler hinein.',
@@ -62,6 +61,7 @@ function loadStaticFiles() {
   return files;
 }
 
+/** Bereinigter Name; leer heißt, der Raum sucht einen aus. */
 function cleanName(value) {
   if (typeof value !== 'string') return '';
   // Steuer- und unsichtbare Zeichen raus, Leerraum zusammenfassen, 16 Zeichen.
@@ -158,21 +158,17 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
 
     const beforeJoin = {
       create({ name }) {
-        const clean = cleanName(name);
-        if (!clean) return fail('badName');
         if (rooms.size >= MAX_ROOMS) return fail('busy');
         const created = new Room(newCode(), { timing, deck });
         rooms.set(created.code, created);
-        enter(created, created.addPlayer(clean, send));
+        enter(created, created.addPlayer(cleanName(name), send));
       },
       join({ code, name }) {
         const target = rooms.get(code);
         if (!target) return fail('notFound');
         const problem = target.joinProblem();
         if (problem) return fail(problem);
-        const clean = cleanName(name);
-        if (!clean) return fail('badName');
-        enter(target, target.addPlayer(clean, send));
+        enter(target, target.addPlayer(cleanName(name), send));
       },
       resume({ code, token }) {
         const target = rooms.get(code);

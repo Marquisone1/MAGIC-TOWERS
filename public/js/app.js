@@ -213,13 +213,9 @@ function request(t, data) {
   if (!net.send(t, data)) pending = [t, data];
 }
 
+/** Darf leer sein: Dann vergibt der Server einen Namen aus der Burgenzeit. */
 function myName() {
   const name = $('name').value.trim();
-  if (!name) {
-    $('name').focus();
-    showError('home-error', 'Bitte gib zuerst deinen Namen ein.');
-    return null;
-  }
   store.set(localStorage, 'mt.name', name);
   return name;
 }
@@ -227,14 +223,12 @@ function myName() {
 $('form-name').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = myName();
-  if (!name) return;
   if (linkCode && !$('btn-other').hidden) request('join', { code: linkCode, name });
   else request('create', { name });
 });
 $('form-join').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = myName();
-  if (name) request('join', { code: $('code').value, name });
+  request('join', { code: $('code').value, name: myName() });
 });
 $('code').addEventListener('input', () => { $('code').value = $('code').value.replace(/\D/g, ''); });
 $('btn-seat').addEventListener('click', () => {

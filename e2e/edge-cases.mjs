@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from '../server/index.js';
+import { CASTLE_NAMES } from '../server/room.js';
 import { assertChart, readChart, tableScores } from './chart-check.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -499,6 +500,18 @@ async function skulls() {
 }
 
 async function times() {
+  // Ohne Namen losgelegt: Der Raum vergibt einen, und das Feld bleibt beim nächsten Mal leer.
+  const nobody = await open('Ohne Namen', { width: 320, height: 568 });
+  await nobody.click('#btn-create');
+  await nobody.waitForSelector('#lobby', { state: 'visible' });
+  const given = await nobody.textContent('#lobby-players .name');
+  assert.ok(CASTLE_NAMES.includes(given), given);
+  await nobody.click('#lobby [data-leave]');
+  await nobody.waitForSelector('#home', { state: 'visible' });
+  assert.equal(await nobody.inputValue('#name'), '');
+  await nobody.screenshot({ path: `${SHOTS}ohne-namen.png` });
+  log(`Ohne Namen heißt man zum Beispiel ${given}`);
+
   const a = await enter('Anna', { width: 320, height: 568 }, '/');
   const b = await enter('Ben', { width: 740, height: 340 }, new URL(a.url()).pathname);
   const room = server.rooms.get(new URL(a.url()).pathname.slice(-4));

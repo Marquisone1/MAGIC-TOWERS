@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
+import { CASTLE_NAMES } from '../server/room.js';
 import { createGameServer } from '../server/index.js';
 
 let server, port;
@@ -115,7 +116,7 @@ test('Zweites Fenster übernimmt den Platz, das alte wird informiert', async () 
   assert.equal(room.connected.length, 2);
 });
 
-test('Fehler beim Beitreten: unbekannt, läuft schon, ohne Namen, falscher Token', async () => {
+test('Fehler beim Beitreten: unbekannt, läuft schon, falscher Token', async () => {
   const { code } = await startedGame();
   const c = await connect();
   const missing = ['0000', '0001', '0002', '0003', '0004', '0005'].find((x) => !server.rooms.has(x));
@@ -123,10 +124,19 @@ test('Fehler beim Beitreten: unbekannt, läuft schon, ohne Namen, falscher Token
   assert.equal((await c.next('error')).code, 'notFound');
   c.send('join', { code, name: 'Cem' });
   assert.equal((await c.next('error')).code, 'running');
-  c.send('create', { name: ' \u3164\u200b ' });
-  assert.equal((await c.next('error')).code, 'badName');
   c.send('resume', { code, token: 'geraten' });
   assert.equal((await c.next('error')).code, 'session');
+});
+
+test('Ohne Namen gibt es einen aus der Burgenzeit, beim Erstellen wie beim Beitreten', async () => {
+  const c = await connect();
+  c.send('create', { name: ' \u3164\u200b ' });
+  const { code, players } = await c.next('room');
+  assert.ok(CASTLE_NAMES.includes(players[0].name), players[0].name);
+  const d = await connect();
+  d.send('join', { code });
+  const both = (await d.next('room')).players.map((p) => p.name);
+  assert.ok(CASTLE_NAMES.includes(both[1]) && both[1] !== both[0], both.join());
 });
 
 test('Namen werden bereinigt und gekürzt', async () => {

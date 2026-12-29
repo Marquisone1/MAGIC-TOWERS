@@ -81,6 +81,7 @@ input {
 }
 input:focus { outline: none; border-bottom-color: var(--red); box-shadow: 0 2px 0 var(--red); }
 input::placeholder { color: #a39a8a; }
+#name::placeholder { color: var(--grey); opacity: 1; }
 .error { padding-left: .8rem; border-left: 4px solid var(--red); color: var(--red); font-weight: 700; }
 .hint { color: var(--grey); }
 .hint:empty { display: none; }

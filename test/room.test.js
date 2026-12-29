@@ -1,6 +1,7 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUNDS, ROUND_TIMES, Room } from '../server/room.js';
+import { BOT_NAMES } from '../server/bot.js';
+import { CASTLE_NAMES, ROUNDS, ROUND_TIMES, Room } from '../server/room.js';
 import { DRAW, chainDeal } from '../server/solver.js';
 
 const COUNTDOWN = 3500, ROUND = 120_000, PAUSE = 25_000;
@@ -449,4 +450,19 @@ test('Rundenzeit: nur der Host stellt sie ein, nur zwischen Partien und nur auf 
   assert.equal(room.phase, 'roundEnd');
   assert.equal(a.last('room').timeline.duration, 60_000);
   assert.equal(new Room('5678').timing.round, ROUND, 'andere Räume bleiben bei ihrer Zeit');
+});
+
+test('Zufallsnamen: im Raum nie doppelt, nie wie ein Bot, höchstens 16 Zeichen', () => {
+  assert.equal(new Set(CASTLE_NAMES).size, CASTLE_NAMES.length);
+  assert.ok(CASTLE_NAMES.every((name) => name.length <= 16 && !BOT_NAMES.includes(name)));
+  const seen = new Set();
+  for (let n = 0; n < 200; n++) {
+    const room = new Room('1234');
+    client(room, CASTLE_NAMES[n % CASTLE_NAMES.length].toUpperCase()); // selbst gewählt zählt auch als vergeben
+    const names = [1, 2, 3, 4, 5].map(() => client(room, '').player.name);
+    assert.ok(names.every((name) => CASTLE_NAMES.includes(name)), names.join());
+    assert.equal(new Set(room.players.map((p) => p.name.toLowerCase())).size, 6);
+    names.forEach((name) => seen.add(name));
+  }
+  assert.equal(seen.size, CASTLE_NAMES.length, 'jeder Name kommt vor');
 });

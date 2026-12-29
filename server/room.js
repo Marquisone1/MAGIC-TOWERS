@@ -11,6 +11,11 @@ export const ROUNDS = 10;
 /** Der Totenkopf: wie viele nach dieser Runde höchstens übrig bleiben. Der Rest schaut zu. */
 export const SURVIVORS = { 7: 4, 8: 3, 9: 2 };
 
+/** Für alle, die keinen Namen eingeben. Keiner davon heißt wie ein Bot. */
+export const CASTLE_NAMES = ['Adalbert', 'Adelheid', 'Brunhilde', 'Dietrich', 'Eberhard', 'Edeltraud', 'Gerlinde', 'Gottfried',
+  'Griseldis', 'Gunther', 'Hadubrand', 'Hartmut', 'Heidrun', 'Hildegard', 'Irmgard', 'Isolde', 'Konrad', 'Kriemhild', 'Kuno',
+  'Lothar', 'Mechthild', 'Parzival', 'Roswitha', 'Rüdiger', 'Siegfried', 'Sieglinde', 'Theobald', 'Tristan', 'Ulrich', 'Wolfram'];
+
 /** Rundenzeiten zur Auswahl, in ms. */
 export const ROUND_TIMES = [60_000, 75_000, 90_000, 105_000, 120_000];
 
@@ -95,7 +100,7 @@ export class Room {
       id: randomUUID().slice(0, 8),
       token: bot ? null : randomBytes(18).toString('base64url'),
       bot, // null oder Spielstärke
-      name: this.uniqueName(name),
+      name: this.uniqueName(name || this.randomName()),
       send,
       leftAt: 0,
       ready: false,
@@ -146,6 +151,13 @@ export class Room {
     this.touch();
     this.broadcast();
     return null;
+  }
+
+  /** Ein Name aus der Burgenzeit, den hier noch niemand trägt. */
+  randomName() {
+    const taken = new Set(this.players.map((p) => p.name.toLowerCase()));
+    const free = CASTLE_NAMES.filter((name) => !taken.has(name.toLowerCase()));
+    return free[Math.floor(Math.random() * free.length)];
   }
 
   uniqueName(name) {

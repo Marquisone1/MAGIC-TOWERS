@@ -76,6 +76,7 @@ Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie
 - Wer die Verbindung verliert, hält das Rundenende höchstens rund 30 Sekunden auf (bis zu 10, um den Abbruch zu bemerken, dann 20 Wartezeit). Die Uhr läuft weiter, zurückkommen kann man jederzeit.
 - Nach einer Runde geht es weiter, sobald alle „Weiter“ getippt haben, spätestens nach 25 Sekunden.
 - In eine laufende Partie kann niemand neu einsteigen, danach schon.
+- Wer keinen Namen eingibt, bekommt einen zufälligen aus der Burgenzeit, etwa Kriemhild oder Theobald, der im Raum noch frei ist.
 - Gleiche Punktzahl ergibt den gleichen Platz.
 
 ## Tests
