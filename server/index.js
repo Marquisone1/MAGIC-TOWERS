@@ -211,6 +211,7 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
       },
       play: ({ card }) => room.play(player, card),
       draw: () => room.draw(player),
+      watch: ({ id }) => room.watch(player, id),
       ready: () => room.setReady(player),
       leave() {
         const left = room;

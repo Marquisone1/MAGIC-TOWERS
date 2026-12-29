@@ -14,12 +14,16 @@ mkdirSync(SHOTS, { recursive: true });
 
 // Deck, das sich in einer einzigen Serie von rechts unten nach oben abräumen lässt.
 const deck = () => [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
-const server = createGameServer({ deck, timing: { countdown: 300 } });
+// Großzügiges Tempo-Fenster, damit die Punkte auch auf langsamen Rechnern feststehen.
+const server = createGameServer({ deck, timing: { countdown: 300, tempo: 60_000 } });
 const port = await server.listen(0, '127.0.0.1');
 // Zweiter Server mit kurzen Runden, damit auch zu sechst ein Rundenende zu sehen ist.
 const quick = createGameServer({ deck, timing: { countdown: 300, round: 11_000 } });
 const quickBase = `http://127.0.0.1:${await quick.listen(0, '127.0.0.1')}`;
 const base = `http://127.0.0.1:${port}`;
+// Dritter Server für den Totenkopf: Ende der Runde nach wenigen Sekunden.
+const skullServer = createGameServer({ deck, timing: { countdown: 1200, round: 9000 } });
+const skullBase = `http://127.0.0.1:${await skullServer.listen(0, '127.0.0.1')}`;
 
 // Leitung, die sich kappen lässt (Playwrights setOffline lässt offene WebSockets am Leben).
 const cable = { cut: false, sockets: new Set() };
@@ -111,10 +115,10 @@ async function specials() {
       await a.screenshot({ path: `${SHOTS}alles-abgeraeumt.png` });
     }
   }
-  await a.waitForFunction(() => document.querySelector('#players .me .score').textContent === '52.600');
+  await a.waitForFunction(() => document.querySelector('#players .me .score').textContent === '131.100');
   assert.match(await a.textContent('#note'), /abgeräumt/);
   log('Zusatzkarten: nach 3 und 6 Karten in Serie geht je eine Ablage auf');
-  log('Alle Türme in einer Serie: 40.600 + 6.000 + 12 × 500 = 52.600 Punkte');
+  log('Alle Türme in einer Serie: 119.100 mit Tempo + 6.000 + 12 × 500 = 131.100 Punkte');
 }
 
 async function sizes() {
@@ -324,10 +328,112 @@ async function bots() {
   log('Allein gegen Bots: dazunehmen, entfernen, spielen, weiter ohne Warten');
 }
 
-const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots()]);
+/** Totenkopf nach Runde 7, danach Zuschauen; Tempo-Rohr. */
+async function skulls() {
+  const a = await enter('Anna', { width: 360, height: 640 }, '/', skullBase);
+  const code = new URL(a.url()).pathname.slice(-4);
+  const b = await enter('Ben', { width: 1280, height: 760 }, `/r/${code}`, skullBase);
+  for (let i = 0; i < 4; i++) await a.click('[data-bot="leicht"]');
+  await a.waitForSelector('#lobby-players li:nth-child(6)');
+  const room = skullServer.rooms.get(code);
+  const [anna, ben, ...others] = room.players;
+  const running = async () => { while (room.phase !== 'playing') await a.waitForTimeout(50); await a.waitForTimeout(150); };
+  await a.click('#btn-start');
+  await Promise.all([ready(a), ready(b)]);
+
+  await a.waitForTimeout(700);
+  for (const i of [27, 26, 25]) await tapAt(a, i);
+  await a.waitForFunction(() => document.querySelector('#multi').textContent === '×2');
+  await a.screenshot({ path: `${SHOTS}tempo.png` });
+  await a.waitForFunction(() => document.querySelector('#multi').textContent === '×1', null, { timeout: 5000 });
+  assert.match(await a.textContent('#points'), /nächste \+400/);
+
+  // Vorspulen: gleich Runde 7, Anna liegt hinten.
+  room.round = 6;
+  room.endRound();
+  const past = (p, points) => { p.rounds = [2, 0, 1, 3, 1, 2].map((n) => (n * points) / 9); p.total = points; };
+  past(anna, 1800);
+  past(ben, 90_000);
+  others.forEach((p, i) => past(p, 36_000 + i * 9000));
+  for (const page of [a, b]) await page.click('#btn-ready:not(:disabled)');
+  await a.waitForSelector('.countdown .warning .skull');
+  await a.screenshot({ path: `${SHOTS}totenkopf-ansage.png` });
+  await running();
+  await a.waitForSelector('.chip.me.danger .doom .skull');
+  assert.equal(await a.locator('.chip.danger').count(), 2);
+  await a.screenshot({ path: `${SHOTS}totenkopf-warnung.png` });
+
+  await a.waitForSelector('.verdict', { timeout: 15_000 });
+  assert.match(await a.textContent('.verdict'), /holt .*dich.*schaust du zu/);
+  assert.match(await b.textContent('.verdict'), /Du bist weiter!/);
+  assert.equal(await a.isVisible('#btn-ready'), false, 'Ausgeschiedene halten niemanden auf');
+  assert.equal(await a.locator('#results tr.out .fallen').count(), 2);
+  await a.click('.chart');
+  assertChart(await readChart(a), await tableScores(a, 3), 'Totenkopfrunde');
+  for (const [page, n] of [[a, 'handy'], [b, 'pc']]) await page.screenshot({ path: `${SHOTS}totenkopf-${n}.png`, fullPage: true });
+
+  // Runde 8: Anna sieht zuerst dem Führenden zu, wechselt dann und kann nicht eingreifen.
+  await b.click('#btn-ready:not(:disabled)');
+  await a.waitForSelector('#watching:not([hidden])');
+  assert.match(await a.textContent('#watching'), /Du schaust Ben zu/);
+  const cards = (page) => page.$$eval('#field .card.up', (list) => list.map((el) => el.getAttribute('aria-label')).join());
+  await running();
+  await b.waitForTimeout(700);
+  await tapAt(b, 27);
+  await b.waitForFunction(() => document.querySelectorAll('#field .card.gone').length === 1);
+  await a.waitForFunction(() => document.querySelectorAll('#field .card.gone').length === 1);
+  assert.equal(await cards(a), await cards(b));
+  await a.keyboard.press('Space');
+  await a.waitForTimeout(150);
+  assert.equal(ben.board.stock.length, 12);
+  await a.screenshot({ path: `${SHOTS}zuschauen.png` });
+  const other = room.alive.find((p) => p.bot);
+  await a.locator('.chip.choice', { hasText: other.name }).click();
+  await a.waitForFunction((name) => document.querySelector('#watching').textContent.includes(name), other.name);
+  assert.equal(anna.watching, other.id);
+  assert.equal(await a.locator('.chip.watched').count(), 1);
+
+  // Sechsstellige Stände, Ausgeschiedene und Warnungen passen auf jede Größe.
+  room.players.forEach((p) => { p.total += 600_000; });
+  room.broadcast();
+  for (const [width, height] of [[320, 568], [740, 340], [820, 1100], [360, 640]]) {
+    await a.setViewportSize({ width, height });
+    await a.waitForTimeout(100);
+    assert.deepEqual(await a.evaluate(() => [...document.querySelectorAll('.chip')].filter((chip) => {
+      const parts = [...chip.querySelectorAll('.score, .streak, .left')].filter((el) => el.getClientRects().length);
+      const boxes = parts.map((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); });
+      const right = chip.getBoundingClientRect().right + 1;
+      return boxes.some((q, i) => q.right > right || boxes.slice(i + 1).some((r) => q.left < r.right && r.left < q.right && Math.abs(q.top + q.bottom - r.top - r.bottom) < 20));
+    }).map((chip) => chip.textContent)), [], `Spielstände bei ${width}×${height}`);
+  }
+  room.players.forEach((p) => { p.total -= 600_000; });
+
+  // Bis zum Ende: Finale zu zweit, Rangliste mit allen sechs.
+  room.endRound();
+  await b.click('#btn-ready:not(:disabled)');
+  await running();
+  assert.equal(room.alive.length, 3);
+  room.endRound();
+  await b.click('#btn-ready:not(:disabled)');
+  await b.waitForFunction(() => document.querySelector('#countdown').textContent.includes('Finale'));
+  await running();
+  assert.equal(room.alive.length, 2);
+  room.endRound();
+  await a.waitForSelector('.podium', { timeout: 5000 });
+  await a.click('.chart');
+  assertChart(await readChart(a), await tableScores(a, 4), 'Rangliste nach Totenköpfen');
+  assert.equal(await a.locator('.sign.skull.on').count(), 4);
+  await b.click('.chart');
+  for (const [page, n] of [[a, 'handy'], [b, 'pc']]) await page.screenshot({ path: `${SHOTS}totenkopf-ende-${n}.png`, fullPage: true });
+  assert.equal(await a.isVisible('#btn-ready'), true, 'Nochmal spielen dürfen wieder alle');
+  log('Totenkopf: Ansage, Warnung, Ausscheiden, Zuschauen mit Wechsel, Finale zu zweit; Tempo-Rohr läuft leer');
+}
+
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls()]);
 await browser.close();
 await server.close();
 await quick.close();
+await skullServer.close();
 proxy.close();
 for (const r of results) if (r.status === 'rejected') { console.error('✖', r.reason); process.exitCode = 1; }
 if (problems.length) { console.error('✖ Fehler im Browser:', problems); process.exitCode = 1; }

@@ -109,6 +109,10 @@ export function tally(count) {
   return `<svg class="tally" viewBox="0 0 ${width} 20" width="${width}" height="20" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
+/** Der Totenkopf, 24 × 24, Augen und Nase sind ausgestochen. */
+export const SKULL = 'M12 1.500C6 1.500 2 5.600 2 11c0 3 1.200 5 3.200 6.300V21.500H8.200V19.600H9.600V22.500H11.300V19.900H12.700V22.500H14.400V19.600H15.800V21.500H18.800V17.300C20.800 16 22 14 22 11 22 5.600 18 1.500 12 1.500ZM8 8.800c-1.900 0-3 1.300-2.900 2.900.1 1.600 1.200 2.600 2.800 2.500 1.700-.1 2.800-1.200 2.800-2.800 0-1.600-1-2.600-2.700-2.600ZM16 8.800c1.900 0 3 1.300 2.900 2.900-.1 1.600-1.200 2.600-2.800 2.500-1.700-.1-2.800-1.200-2.800-2.800 0-1.600 1-2.600 2.700-2.600ZM12 14.300l1.600 2.900h-3.200Z';
+export const skull = () => `<svg class="skull" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${SKULL}"/></svg>`;
+
 /** Zwei gekreuzte Ketten vor einer Ablage, die noch zu ist. */
 export function chains() {
   let links = '';

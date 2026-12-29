@@ -34,17 +34,33 @@ Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und 
 - Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen, sogar ohne die Zusatzkarten. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
 - Zwischen den Runden zeigt eine Grafik, wer wann wie viele Punkte gemacht hat.
 
+## Tempo
+
+Folgt eine Karte höchstens drei Sekunden auf die vorige, hält das Tempo. Nach drei schnellen Karten zählen die Serienpunkte jeder weiteren doppelt, nach sechs dreifach. Eine Pause setzt auf einfach zurück, Ziehen allein nicht. Turmspitzen und Reststapel werden nicht vervielfacht. Gemessen wird auf dem Server, mit einer Viertelsekunde Nachsicht für den Weg durchs Netz.
+
+## Totenkopf
+
+| Runde | Es spielen | Danach |
+|---|---|---|
+| 1 bis 6 | alle | |
+| 7 | alle | die besten vier bleiben |
+| 8 | höchstens vier | der Vierte fliegt |
+| 9 | höchstens drei | der Dritte fliegt |
+| 10 | zwei | Finale |
+
+Es zählt der Gesamtstand. Bei Gleichstand entscheiden die Punkte der Runde, dann, wer sie früher hatte. Wer die Partie verlassen hat, fliegt vor allen Anwesenden. Bei weniger als fünf Spielern greift der Totenkopf entsprechend später, zu zweit gar nicht. Ausgeschiedene sehen live das Brett eines Überlebenden und können zwischen ihnen wechseln; „Weiter“ entscheiden nur die Überlebenden.
+
 ## Bots
 
 Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie sehen nur, was auch ein Mensch sieht: keine verdeckten Karten, keinen Stapel und keinen Lösungsweg.
 
 | Stärke | Spielweise | Punkte je Runde im Schnitt |
 |---|---|---|
-| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 6.000 |
-| mittel | deckt bevorzugt neue Karten auf | rund 14.600 |
-| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 20.200 |
+| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 6.500 |
+| mittel | deckt bevorzugt neue Karten auf | rund 28.800 |
+| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 45.700 |
 
-(Gemessen über 1.500 Verteilungen.) Sind alle Menschen mit der Runde fertig, spielen die Bots fünfmal so schnell zu Ende. Ist der Raum voll, macht ein Bot Platz, sobald ein Mensch beitritt.
+(Gemessen über 1.500 Verteilungen.) Sind alle Menschen mit der Runde fertig, spielen die Bots fünfmal so schnell zu Ende, ohne dafür Tempo-Punkte zu bekommen. Sind nur noch Bots im Spiel, läuft es doppelt so schnell. Ist der Raum voll, macht ein Bot Platz, sobald ein Mensch beitritt.
 
 ## Regeln, die die Vorgabe offen ließ
 

@@ -1,4 +1,4 @@
-// Reine Spiellogik – ohne Netzwerk, ohne Uhr. Der Server ist die einzige Instanz,
+// Reine Spiellogik – ohne Netzwerk, ohne eigene Uhr (Zeiten kommen als Zahl herein). Der Server ist die einzige Instanz,
 // die ein Board im Ganzen kennt; Clients bekommen nur view().
 import { randomInt } from 'node:crypto';
 
@@ -11,6 +11,9 @@ export const TIPS = [0, 1, 2];
 export const STOCK_SIZE = 12; // so viele Karten kann man pro Runde ziehen
 export const MAX_PILES = 3; // so viele offene Ablagekarten kann es gleichzeitig geben
 export const COMBO = 3; // je so viele Karten in Serie springt die nächste Ablage auf
+export const TEMPO = 3000; // ms: so schnell muss die nächste Karte folgen, damit das Tempo hält
+export const MAX_MULTI = 3; // nach 3 schnellen Karten zählt jede doppelt, nach 6 dreifach
+const LATENCY = 250; // Nachsicht für den Weg durchs Netz
 export const STOCK_CARD_BONUS = 500; // je übrige Stapelkarte, nur wenn alles abgeräumt ist
 
 const ROW_START = [0, 3, 9, 18];
@@ -69,7 +72,7 @@ export class Board {
    * deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel, 2 Zusatzkarten;
    * die letzten 9 bleiben aus dem Spiel.
    */
-  constructor(deck) {
+  constructor(deck, tempo = TEMPO) {
     if (deck.length !== 52 || new Set(deck).size !== 52) throw new Error('Ungültiges Kartendeck');
     this.tableau = deck.slice(0, TABLEAU_SIZE); // null = abgeräumt
     this.piles = [deck[TABLEAU_SIZE]]; // oberste Karte jeder offenen Ablage
@@ -77,6 +80,9 @@ export class Board {
     this.stock = deck.slice(TABLEAU_SIZE + 1, extras);
     this.extras = deck.slice(extras, extras + MAX_PILES - 1);
     this.streak = 0;
+    this.tempo = tempo;
+    this.quick = 0; // Karten, die ohne Pause aufeinander folgten; Ziehen unterbricht das nicht
+    this.playedAt = null;
     this.score = 0;
     this.finished = null; // null | 'cleared' | 'stuck'
   }
@@ -102,8 +108,20 @@ export class Board {
     return this.stock.length > 0 || this.tableau.some((_, i) => this.canPlay(i));
   }
 
-  /** Spielt Turmkarte i. Liefert das Ergebnis oder null, wenn der Zug ungültig ist. */
-  play(i) {
+  isQuick(now) {
+    return this.tempo > 0 && this.playedAt !== null && now !== null && now - this.playedAt < this.tempo + LATENCY;
+  }
+
+  /** Womit eine jetzt gespielte Karte multipliziert wird. */
+  multi(now) {
+    return this.isQuick(now) ? Math.min(MAX_MULTI, 1 + Math.floor(this.quick / 3)) : 1;
+  }
+
+  /**
+   * Spielt Turmkarte i. Liefert das Ergebnis oder null, wenn der Zug ungültig ist.
+   * now: Zeitpunkt in ms; ohne Zeit gibt es keinen Tempo-Bonus.
+   */
+  play(i, now = null) {
     if (this.finished || !this.canPlay(i)) return null;
     const card = this.tableau[i];
     const open = this.tableau.filter((_, k) => k !== i && this.isFree(k));
@@ -114,7 +132,11 @@ export class Board {
     this.tableau[i] = null;
     this.streak += 1;
 
-    const points = this.streak * 100;
+    const multi = this.multi(now);
+    this.quick = this.isQuick(now) ? this.quick + 1 : 1;
+    this.playedAt = now;
+
+    const points = this.streak * 100 * multi;
     const towerBonus = TIPS.includes(i) ? this.towers.filter(Boolean).length * 1000 : 0;
     const cleared = this.cardsLeft === 0;
     const clearBonus = cleared ? this.stock.length * STOCK_CARD_BONUS : 0;
@@ -125,7 +147,7 @@ export class Board {
 
     if (cleared) this.finished = 'cleared';
     else if (!this.hasMoves()) this.finished = 'stuck';
-    return { kind: 'play', index: i, pile, opened, points, towerBonus, clearBonus };
+    return { kind: 'play', index: i, pile, opened, multi, points, towerBonus, clearBonus };
   }
 
   /** Zieht vom Nachziehstapel auf die erste Ablage; beendet die Serie, die anderen Ablagen bleiben. */
@@ -138,12 +160,18 @@ export class Board {
   }
 
   /** Was der Spieler sehen darf: verdeckte Karten und Stapel ohne Werte. */
-  view() {
+  view(now = null) {
+    const running = !this.finished && this.isQuick(now);
     return {
       cards: this.tableau.map((c, i) => (c === null ? null : this.isFree(i) ? c : FACE_DOWN)),
       piles: [...this.piles],
       stock: this.stock.length,
       streak: this.streak,
+      tempo: {
+        multi: running ? this.multi(now) : 1,
+        left: running ? Math.min(this.tempo, Math.max(0, this.tempo - (now - this.playedAt))) : 0,
+        full: this.tempo,
+      },
       score: this.score,
       towers: this.towers,
       finished: this.finished,

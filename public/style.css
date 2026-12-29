@@ -144,7 +144,7 @@ input::placeholder { color: #a39a8a; }
   --a: 1.8;      /* Kartenhöhe / Kartenbreite */
   --k: .7;       /* sichtbarer Anteil einer verdeckten Reihe */
   --top: .95;    /* Platz für die Turmspitzen, in Kartenbreiten */
-  --hand-w: min((100vw - 66px) / 4, 84px);
+  --hand-w: min((100vw - 82px) / 4, 84px);
   --back: url(/art/back-tall.webp);
   --hand-back: url(/art/back-small.webp);
   position: relative; height: 100dvh; overflow: hidden;
@@ -199,6 +199,17 @@ body[data-screen="game"] { overflow: hidden; }
 .dots { display: flex; gap: 3px; align-self: center; flex: none; }
 .dots i { width: 8px; height: 13px; background: rgb(232 227 212 / .34); clip-path: polygon(0 0, 25% 0, 25% 14%, 38% 14%, 38% 0, 62% 0, 62% 14%, 75% 14%, 75% 0, 100% 0, 100% 34%, 86% 40%, 90% 100%, 10% 100%, 14% 40%, 0 34%); }
 .dots i.won { background: var(--ochre); }
+.skull { display: block; fill: currentColor; }
+.doom { flex: none; align-self: center; }
+.doom .skull { width: 15px; height: 15px; }
+.chip.danger .doom { color: var(--ochre); }
+.line:has(.doom:not([hidden])) .name { margin-right: auto; }
+.chip.out { opacity: .55; }
+.chip.choice { cursor: pointer; }
+.chip.watched { border-top: 3px solid var(--ochre); padding-top: calc(.2rem - 2px); }
+.watching { position: absolute; z-index: 4; left: 50%; top: 0; translate: -50% 0; width: max-content; max-width: 94%; padding: .25rem .8rem .35rem; background: var(--paper) url(/art/paper.webp); color: var(--ink); box-shadow: var(--lift); font-size: min(1rem, 4.4vw); line-height: 1.2; text-align: center; text-wrap: balance; }
+.watching span { display: inline-block; }
+.spectating .field .card, .spectating .stock { pointer-events: none; }
 .bump { animation: bump .3s; }
 /* Wenig Platz: Kärtchen-Symbol statt des Wortes „Karten“ */
 @media (max-width: 599px) and (orientation: portrait), (orientation: landscape) and (max-height: 520px) {
@@ -209,6 +220,7 @@ body[data-screen="game"] { overflow: hidden; }
   .players:not([data-count="2"], [data-count="4"]) { column-gap: .7rem; }
   .line + .line { display: grid; justify-content: stretch; gap: 0; }
   .chip .info { justify-content: space-between; gap: .2rem; }
+  .chip.danger .dots, .chip .long { display: none; }
 }
 
 .board { grid-area: board; position: relative; container-type: size; min-height: 0; margin: .4rem 0 .3rem; }
@@ -293,7 +305,9 @@ body[data-screen="game"] { overflow: hidden; }
 }
 .countdown { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; font-family: var(--display); line-height: .9; }
 .countdown span { font-size: 2.6rem; }
-.countdown b { font-size: 10rem; color: var(--ochre); animation: count .3s; }
+.countdown .warning { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; font: 700 min(1.35rem, 5.4vw)/1.1 Grenze, serif; white-space: nowrap; }
+.warning .skull { flex: none; width: 34px; height: 34px; color: var(--ochre); animation: skull .5s cubic-bezier(.3, 1.6, .5, 1); }
+.countdown b { font-size: min(10rem, 46cqh); color: var(--ochre); animation: count .3s; }
 .field:has(~ .countdown:not([hidden])) { opacity: .45; }
 
 /* ---------- Hand ---------- */
@@ -311,12 +325,17 @@ body[data-screen="game"] { overflow: hidden; }
 .chain { transform-origin: 50% 0; }
 .open .chain { opacity: 0; transform: translateY(46px) rotate(16deg); transition: transform .42s cubic-bezier(.5, 0, .9, .6), opacity .42s ease-in; }
 .open .chain + .chain { transform: translateY(46px) rotate(-16deg); }
-/* Combo-Rohr: drei Füllungen, dann springt die nächste Kette auf */
-.combo { display: flex; flex-direction: column-reverse; gap: 2px; width: 12px; padding: 2px; border: 1.5px solid rgb(232 227 212 / .55); border-radius: 6px; }
-.combo i { flex: 1; border-radius: 2px; background: var(--red); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s cubic-bezier(.3, 1.4, .5, 1); }
-.combo i:first-child { border-radius: 2px 2px 4px 4px; }
-.combo i:last-child { border-radius: 4px 4px 2px 2px; }
-.combo i.on { transform: none; }
+/* Tempo-Rohr: läuft leer, jede gespielte Karte füllt es wieder */
+.tempo { display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: 3px; width: 1.75rem; }
+.tempo b { font-size: 1.3rem; line-height: 1; color: var(--faded); }
+.tempo b.on { color: var(--ochre); }
+.tube { width: 13px; padding: 2px; border: 1.5px solid rgb(232 227 212 / .6); border-radius: 7px; }
+.tube i { display: block; height: 100%; border-radius: 4px; background: var(--red); transform: scaleY(0); transform-origin: 50% 100%; }
+/* Drei Sterne auf der nächsten Kette: wie viele Karten in Serie schon geschafft sind */
+.steps { position: absolute; z-index: 1; inset: auto 0 8%; display: none; justify-content: center; gap: 8%; }
+.next .steps { display: flex; }
+.steps i { width: 24%; aspect-ratio: 1; background: #7e8a9f; clip-path: var(--star); transition: background-color .2s, scale .3s cubic-bezier(.3, 2, .5, 1); }
+.steps i.on { background: var(--ochre); scale: 1.25; }
 .waste .card { position: absolute; inset: 0; transform-origin: 0 0; }
 .stock { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .pilecards {
@@ -382,10 +401,11 @@ body[data-screen="game"] { overflow: hidden; }
   .chip .score { font-size: 1.2rem; }
   .chip .info { font-size: .9rem; gap: .35rem; }
   .players:is([data-count="5"], [data-count="6"]) .dots { display: none; }
-  .done { display: none; }
+  .done, .chip .long, .chip.rich .streak { display: none; }
   .hand { grid-template-columns: auto; align-content: center; padding: .3rem .8rem; gap: .5rem; justify-items: center; }
   .piles { gap: .4rem; align-items: center; }
-  .combo { height: calc(var(--w) * var(--a)); }
+  .tempo { height: calc(var(--w) * var(--a)); width: 1.5rem; }
+  .tempo b { font-size: 1.1rem; }
   .wastes { flex-direction: column; }
   .meter, .meter.right { justify-self: center; grid-auto-flow: column; gap: .4rem; align-items: baseline; }
   .meter b { font-size: 1.4rem; }
@@ -462,6 +482,12 @@ th { vertical-align: bottom; line-height: 1.05; }
 td.part { font-size: 1.15rem; }
 .total { font-weight: 700; }
 tr.me .who { font-weight: 700; }
+tr.out td { color: var(--grey); }
+tr:not(.out) + tr.out td { border-top: 3px dashed var(--red); }
+.fallen { display: inline-block; margin-right: .3em; vertical-align: -.1em; color: var(--ink); }
+.fallen .skull { width: .85em; height: .85em; }
+.verdict { display: flex; align-items: center; justify-content: center; gap: .7rem; font-size: 1.2rem; line-height: 1.2; }
+.verdict .skull { width: 44px; height: 44px; color: var(--red); animation: skull .6s .3s cubic-bezier(.3, 1.6, .5, 1) backwards; }
 .check { visibility: hidden; display: inline-block; width: .75em; height: .38em; margin-left: .4em; border: solid var(--ink); border-width: 0 0 3px 3px; rotate: -45deg; translate: 0 -.35em; }
 tr.ready .check { visibility: visible; }
 tr.ready .who { max-width: calc(100% - 2.6em); }
@@ -518,6 +544,7 @@ dialog li::before { content: ""; position: absolute; left: 0; top: .28em; width:
 @keyframes drift { from { transform: translateX(-110%); } to { transform: translateX(110vw); } }
 @keyframes twinkle { 50% { opacity: .75; } }
 @keyframes shoot { 0%, 96.5% { opacity: 0; transform: rotate(-24deg) translateX(0); } 97.2% { opacity: .8; } 99%, 100% { opacity: 0; transform: rotate(-24deg) translateX(-34vw); } }
+@keyframes skull { from { opacity: 0; transform: translateY(-24px) rotate(-18deg) scale(1.5); } }
 @keyframes breathe { to { transform: scale(1.05); } }
 @keyframes bump { 40% { transform: scale(1.18); } }
 @keyframes nope { 25% { transform: translateX(-.09em); } 50% { transform: translateX(.08em); } 75% { transform: translateX(-.05em); } }

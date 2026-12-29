@@ -1,9 +1,9 @@
 import { $, fmt, h } from './dom.js';
-import { preloadImages, suitSvg, tally, towerOnPaper } from './graphics.js';
+import { preloadImages, skull, suitSvg, tally, towerOnPaper } from './graphics.js';
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
-import { gameChart, playerMark, roundChart } from './chart.js';
+import { gameChart, playerMark, played, roundChart } from './chart.js';
 
 // ---------- Gemerkte Plätze ----------
 // sessionStorage: der Platz dieses Tabs (überlebt Neuladen).
@@ -44,11 +44,13 @@ let resultsTimer = null;
 let resultsKey = null;
 let held = false; // Ergebnis eben erst erschienen: Tippen zählt noch nicht
 let chart = null;
+let watched = null; // wem ich zuschaue, seit mich der Totenkopf geholt hat
 
 const board = new BoardView({
   magic: new Magic($('magic')),
-  onPlay: (card) => net.send('play', { card }),
-  onDraw: () => net.send('draw'),
+  onPlay: (card) => spectating() || net.send('play', { card }),
+  onDraw: () => spectating() || net.send('draw'),
+  onTempo: () => renderHand(board.state, 1),
 });
 
 const net = new Net({
@@ -115,7 +117,13 @@ const handlers = {
   board(next) {
     if (!seat) return;
     if (room?.phase === 'playing') $('countdown').hidden = true;
-    board.update(next);
+    // Ein anderes Brett wird ohne Zuganimation hingelegt.
+    board.update(next.of === watched || next.of === me ? next : { ...next, event: null });
+    if (next.of !== watched) {
+      watched = next.of;
+      if (room) renderPlayers(room);
+      renderNote();
+    }
     renderHand(next);
   },
 
@@ -148,7 +156,7 @@ function screen(name) {
 }
 
 function goHome(message) {
-  seat = room = me = null;
+  seat = room = me = watched = null;
   linkCode = null;
   seatOffer = null;
   store.set(sessionStorage, 'mt.seat', null);
@@ -220,6 +228,7 @@ $('btn-other').addEventListener('click', () => {
 // ---------- Raum ----------
 
 const self = () => room.players.find((p) => p.id === me);
+const spectating = () => Boolean(room && self()?.out);
 const isHost = () => room.hostId === me;
 
 function render(before) {
@@ -239,6 +248,7 @@ function render(before) {
   }
   $('countdown').hidden = room.phase !== 'countdown';
   $('game').classList.toggle('paused', room.phase !== 'playing');
+  $('game').classList.toggle('spectating', spectating());
   renderNote();
   renderResults(before);
   tickClock();
@@ -309,13 +319,16 @@ function renderPlayers(before) {
   const nodes = list.map((p) => {
     if (!chips.has(p.id)) {
       const parts = {
-        name: h('span', { class: 'name', dir: 'auto' }), score: h('b', { class: 'score' }),
+        name: h('span', { class: 'name', dir: 'auto' }), skull: h('span', { class: 'doom', html: skull() }), score: h('b', { class: 'score' }),
         streak: h('span', { class: 'streak' }), left: h('span', { class: 'left' }),
         towers: h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       };
       const el = h('li', { class: 'chip' },
-        h('span', { class: 'line' }, parts.name, parts.towers),
+        h('span', { class: 'line' }, parts.skull, parts.name, parts.towers),
         h('span', { class: 'line' }, parts.score, h('span', { class: 'info' }, parts.streak, parts.left)));
+      const watch = () => { if (el.hasAttribute('tabindex')) net.send('watch', { id: p.id }); };
+      el.addEventListener('click', watch);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') watch(); });
       chips.set(p.id, { el, ...parts });
     }
     const chip = chips.get(p.id);
@@ -323,8 +336,19 @@ function renderPlayers(before) {
     chip.name.textContent = p.id === me ? `${p.name} (du)` : p.name;
     chip.score.textContent = fmt(p.score);
     chip.streak.textContent = `Serie ${p.streak}`;
-    chip.streak.hidden = Boolean(p.finished) || !p.connected;
-    chip.left.replaceChildren(...(p.connected ? status(p) : ['offline']));
+    chip.streak.hidden = Boolean(p.finished) || !p.connected || Boolean(p.out);
+    chip.left.replaceChildren(...(p.out ? ['raus', h('span', { class: 'long' }, ` nach Runde ${p.out}`)] : p.connected ? status(p) : ['offline']));
+    chip.skull.hidden = !p.out && !p.danger;
+    chip.skull.title = p.out ? 'Ausgeschieden' : 'Würde gerade ausscheiden';
+    chip.towers.hidden = Boolean(p.out);
+    const choice = spectating() && !p.out && room.phase === 'playing';
+    chip.el.classList.toggle('choice', choice);
+    chip.el.classList.toggle('watched', choice && p.id === watched);
+    if (choice) for (const [k, v] of [['role', 'button'], ['tabindex', '0'], ['aria-pressed', p.id === watched]]) chip.el.setAttribute(k, v);
+    else for (const k of ['role', 'tabindex', 'aria-pressed']) chip.el.removeAttribute(k);
+    chip.el.classList.toggle('rich', p.score >= 100_000);
+    chip.el.classList.toggle('out', Boolean(p.out));
+    chip.el.classList.toggle('danger', p.danger);
     [...chip.towers.children].forEach((dot, i) => dot.classList.toggle('won', p.towers[i]));
     chip.el.classList.toggle('me', p.id === me);
     chip.el.classList.toggle('lead', best > 0 && p.score === best);
@@ -351,14 +375,20 @@ function meter(label, value, sub) {
   return [h('span', { class: 'label' }, label), h('b', {}, value), sub];
 }
 
-function renderHand(state) {
+function renderHand(state, multi = state?.tempo.multi ?? 1) {
   const streak = state?.streak ?? 0;
   $('streak').replaceChildren(...meter('Serie', String(streak), h('span', { class: 'marks', html: tally(streak) })));
-  $('points').replaceChildren(...meter('Punkte', fmt(state?.score ?? 0), h('span', { class: 'sub' }, `nächste +${fmt((streak + 1) * 100)}`)));
+  $('points').replaceChildren(...meter('Punkte', fmt(state?.score ?? 0), h('span', { class: 'sub' }, `nächste +${fmt((streak + 1) * 100 * multi)}`)));
 }
 
 function renderNote() {
   const mine = self();
+  const other = spectating() && room.phase === 'playing' && room.players.find((p) => p.id === watched);
+  $('watching').hidden = !other;
+  if (other && $('watching').dataset.id !== other.id) {
+    $('watching').dataset.id = other.id;
+    $('watching').replaceChildren(h('span', {}, `Du schaust ${other.name} zu.`), ' ', h('span', {}, 'Zum Wechseln einen Namen antippen.'));
+  }
   const text = room.phase !== 'playing' || !mine?.finished ? null
     : mine.finished === 'cleared' ? 'Alle Türme abgeräumt! Die anderen spielen noch.'
       : 'Kein Zug mehr möglich. Die anderen spielen noch.';
@@ -379,8 +409,11 @@ function tickClock() {
     const text = n > 0 ? String(n) : 'Los!';
     const el = $('countdown');
     if (el.dataset.text !== `${room.round}-${text}`) {
+      const running = el.dataset.text?.startsWith(`${room.round}-`) && n < 3;
       el.dataset.text = `${room.round}-${text}`;
-      el.replaceChildren(h('span', {}, `Runde ${room.round}`), h('b', {}, text));
+      if (running) el.querySelector('b').replaceWith(h('b', {}, text)); // nur die Zahl wechselt
+      else el.replaceChildren(h('span', {}, room.round === room.rounds ? 'Finale' : `Runde ${room.round}`), h('b', {}, text),
+        ...(room.cut ? [h('span', { class: 'warning' }, h('span', { html: skull() }), `Die besten ${['', '', 'zwei', 'drei', 'vier'][room.cut]} kommen weiter`)] : []));
     }
     $('clock').textContent = '–:––';
     $('clock').classList.remove('low');
@@ -458,17 +491,18 @@ function buildResults() {
   const head = h('tr', {}, h('th', { scope: 'col' }, 'Platz'), h('th', { scope: 'col' }, 'Name'),
     h('th', { scope: 'col', class: 'num part' }, final ? 'Beste Runde' : `Runde ${room.round}`),
     h('th', { scope: 'col', class: 'num' }, 'Gesamt'));
-  const rows = ranking.map((r) => h('tr', { class: r.id === me ? 'me' : '', 'data-player': r.id },
+  const rows = ranking.map((r) => h('tr', { class: `${r.id === me ? 'me' : ''} ${r.out ? 'out' : ''}`, 'data-player': r.id },
     h('td', {}, `${r.place}.`),
-    h('td', { class: 'name' }, chart && playerMark(room.timeline, r.id),
+    h('td', { class: 'name' }, chart && (r.out ? h('span', { class: 'fallen', role: 'img', 'aria-label': 'ausgeschieden', html: skull() }) : playerMark(room.timeline, r.id)),
       h('span', { class: 'who', dir: 'auto' }, r.name), h('span', { class: 'check', 'aria-label': 'bereit' })),
-    h('td', { class: 'num part' }, fmt(final ? Math.max(...r.rounds) : r.rounds.at(-1))),
+    h('td', { class: 'num part' }, final ? fmt(Math.max(...r.rounds)) : played(room.timeline, r.id) ? fmt(r.rounds.at(-1)) : '–'),
     h('td', { class: 'num total' }, fmt(r.total))));
 
   $('results').replaceChildren(h('div', { class: `panel ${final ? 'final' : ''}` },
     h('h2', { id: 'results-title', tabindex: '-1' }, title),
     h('div', { class: 'course' }, final && podium(ranking), chart?.el),
     h('div', { class: 'tally-up' },
+      !final && verdict(ranking),
       h('table', {}, h('thead', {}, head), h('tbody', {}, rows)),
       h('button', { id: 'btn-ready', class: 'btn primary wide', type: 'button', onclick: () => net.send('ready') },
         final ? 'Nochmal spielen' : 'Weiter'),
@@ -476,8 +510,19 @@ function buildResults() {
       !final && h('p', { id: 'auto-next', class: 'hint' }),
       final && h('button', { id: 'btn-force', class: 'btn wide', type: 'button', hidden: true, onclick: () => net.send('start') },
         'Ohne Warten starten'),
-      final && h('button', { class: 'link', type: 'button', onclick: leave }, 'Raum verlassen'))));
+      (final || spectating()) && h('button', { class: 'link', type: 'button', onclick: leave }, 'Raum verlassen'))));
   updateReady();
+}
+
+/** Nach einer Totenkopfrunde: Wen hat es erwischt? */
+function verdict(ranking) {
+  const gone = ranking.filter((r) => r.out === room.round);
+  if (!gone.length) return null;
+  const names = gone.map((r) => (r.id === me ? 'dich' : r.name));
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0];
+  const mine = self();
+  return h('p', { class: 'verdict' }, h('span', { html: skull() }), h('span', {}, `Der Totenkopf holt ${list}.`,
+    h('b', {}, gone.some((r) => r.id === me) ? ' Ab jetzt schaust du zu.' : mine.out ? '' : room.round === room.rounds - 1 ? ' Du bist im Finale!' : ' Du bist weiter!')));
 }
 
 /** Die ersten drei Plätze als Türme: je besser, desto höher. */
@@ -495,7 +540,11 @@ function updateReady() {
   if (!button) return;
   const final = room.phase === 'gameEnd';
   const mine = self();
-  const waiting = room.players.filter((p) => p.connected && !p.ready);
+  // In der Pause warten alle nur auf die Überlebenden; sind das nur noch Bots, auf die Zuschauer.
+  const people = room.players.filter((p) => p.connected && !p.bot);
+  const alive = people.filter((p) => !p.out);
+  const waiting = (final || !alive.length ? people : alive).filter((p) => !p.ready);
+  button.hidden = !final && Boolean(mine?.out) && alive.length > 0;
   const alone = final && room.players.filter((p) => p.connected).length < room.minPlayers;
   button.disabled = held || Boolean(mine?.ready);
   button.classList.toggle('held', held);

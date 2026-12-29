@@ -85,6 +85,7 @@
     <section class="board" aria-label="Deine Türme">
       <div id="sky" class="sky" aria-hidden="true"></div>
       <div id="field" class="field"></div>
+      <p id="watching" class="watching" role="status" hidden></p>
       <p id="note" class="note" role="status" hidden></p>
       <div id="countdown" class="countdown" role="status" hidden></div>
     </section>
@@ -92,7 +93,7 @@
       <div class="meter" id="streak"></div>
       <div class="piles">
         <button id="stock" class="pile stock" type="button"></button>
-        <div id="combo" class="combo" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="tempo" aria-hidden="true"><b id="multi">×1</b><span class="tube"><i id="tempo"></i></span></div>
         <div id="waste" class="wastes" role="img"></div>
       </div>
       <div class="meter right" id="points"></div>
@@ -116,9 +117,18 @@
     <h3>Punkte</h3>
     <ul>
       <li><b>Serie:</b> 100, 200, 300 … für jede weitere Karte. Ziehen beendet die Serie.</li>
+      <li><b>Tempo:</b> Nach drei schnellen Karten zählt jede Karte doppelt, nach sechs dreifach. Das rote Rohr läuft in drei Sekunden leer und füllt sich mit jeder Karte. Ist es leer, beginnst du wieder bei einfach.</li>
       <li><b>Turmspitzen:</b> 1.000 für die erste, 2.000 für die zweite, 3.000 für die dritte.</li>
       <li><b>Alles abgeräumt:</b> 500 für jede Karte, die noch im Stapel liegt.</li>
     </ul>
+    <h3>Totenkopf</h3>
+    <p>Bis Runde 7 spielen alle. Danach holt der Totenkopf, wer im Gesamtstand hinten liegt:</p>
+    <ul>
+      <li>Nach <b>Runde 7</b> bleiben die besten vier.</li>
+      <li>Nach <b>Runde 8</b> fliegt der Vierte, nach <b>Runde 9</b> der Dritte.</li>
+      <li><b>Runde 10</b> ist das Finale zu zweit.</li>
+    </ul>
+    <p>Wer raus ist, schaut den anderen live zu. Wer das Spiel verlassen hat, fliegt zuerst.</p>
     <form method="dialog"><button class="btn primary wide">Alles klar</button></form>
   </dialog>
 

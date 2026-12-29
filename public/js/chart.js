@@ -1,6 +1,7 @@
 // Punkteverlauf als gedrucktes Schaubild: eine Linie je Spieler, dazu der Mond als Uhr.
 // Nach dem Zeichnen steht das Bild still; bis dahin wird es wie im Zeitraffer gedruckt.
 import { calm, fmt, h } from './dom.js';
+import { SKULL } from './graphics.js';
 
 const RUN = 5500; // Dauer des Zeitraffers in ms
 
@@ -35,13 +36,16 @@ export function playerMark(timeline, id) {
   return s('svg', { class: 'mark', viewBox: '-6 -6 12 12', 'aria-hidden': 'true' }, s('path', { d: mark, fill: color, 'fill-rule': 'evenodd' }));
 }
 
+/** Zugeschaut statt gespielt: Für diese Runde gibt es keine Linie. */
+export const played = (timeline, id) => Boolean(timeline.players.find((p) => p.id === id)?.points);
+
 /** Eine Runde: Punkte springen im Augenblick des Zugs. */
 export function roundChart({ timeline, ranking, round }, me) {
-  const end = Math.max(1, timeline.elapsed, ...timeline.players.flatMap((p) => p.points.map(([t]) => t)));
+  const end = Math.max(1, timeline.elapsed, ...timeline.players.flatMap((p) => (p.points ?? []).map(([t]) => t)));
   const said = (list) => list.map(([t]) => minutes(t)).join(', ');
   return new Chart({
     steps: true, end, rise: end / 45, me,
-    players: ranking.map(({ id, name }) => {
+    players: ranking.filter(({ id }) => played(timeline, id)).map(({ id, name }) => {
       const slot = slotOf(timeline.players, id);
       return { id, name, slot, points: timeline.players.find((p) => p.id === id)?.points ?? [] };
     }),
@@ -58,14 +62,18 @@ export function roundChart({ timeline, ranking, round }, me) {
 
 /** Die ganze Partie: Gesamtstand nach jeder Runde. */
 export function gameChart({ timeline, ranking }, me) {
+  const end = Math.max(1, ...ranking.map((r) => r.rounds.length));
   return new Chart({
-    steps: false, end: Math.max(1, ranking[0].rounds.length), rise: 0, me,
-    players: ranking.map(({ id, name, rounds }) => {
+    steps: false, end, rise: 0, me,
+    players: ranking.map(({ id, name, rounds, out }) => {
       let total = 0;
-      return { id, name, slot: slotOf(timeline.players, id), points: rounds.map((points, i) => [i + 1, total += points, 0]) };
+      const points = rounds.map((score, i) => [i + 1, total += score, i + 1 === out ? 3 : 0]);
+      if (points.length < end) points.push([end, total, 0]); // ab dem Totenkopf bleibt der Stand stehen
+      return { id, name, slot: slotOf(timeline.players, id), points, out };
     }),
     title: 'Gesamtstand nach jeder Runde.',
-    tell: (p) => p.points.map(([round, total]) => `Runde ${round}: ${fmt(total)}`).join(', '),
+    tell: (p) => p.points.map(([round, total]) => `Runde ${round}: ${fmt(total)}`).join(', ')
+      + (p.out ? `, ausgeschieden nach Runde ${p.out}` : ''),
   });
 }
 
@@ -103,7 +111,9 @@ class Chart {
         nameText: s('text', { class: 'name' }),
         scoreText: s('text', { class: 'score' }),
         signs: p.points.filter(([, , kind]) => kind > 0).map(([t, score, kind]) => ({
-          t, score, el: s('g', { class: `sign ${kind === 2 ? 'star' : 'tower'}` }, s('path', { d: kind === 2 ? STAR : TOWER, fill: color })),
+          t, score, el: s('g', { class: `sign ${['tower', 'star', 'skull'][kind - 1]}` }, kind === 3
+            ? s('g', { transform: 'translate(-9 -10) scale(.75)' }, s('path', { d: SKULL, fill: color, 'fill-rule': 'evenodd' }))
+            : s('path', { d: kind === 2 ? STAR : TOWER, fill: color })),
         })),
       };
       part.label = s('g', { class: `label${mine ? ' me' : ''}`, ...data },
@@ -223,7 +233,7 @@ class Chart {
     const scale = this.width < 300 ? 0.85 : 1;
     for (const part of this.parts) {
       for (const sign of part.signs) {
-        const wide = (sign.el.classList.contains('star') ? 20 : 12) * scale;
+        const wide = (sign.el.classList.contains('tower') ? 12 : 20) * scale;
         const y = this.y(sign.score) - 1;
         const next = part.points.find(([t]) => t > sign.t)?.[0] ?? this.end;
         const from = Math.min(this.x(sign.t), this.right - 5);

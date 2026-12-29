@@ -126,7 +126,7 @@ test('Serie: 100, 200, 300 – Nachziehen setzt zurück', () => {
 
 test('Turmspitzen: 1000, 2000, 3000 in beliebiger Reihenfolge, zusätzlich zur Serie', () => {
   const board = boardWith({ cards: { 2: 5, 0: 6, 1: 7 }, waste: 4 });
-  assert.deepEqual(board.play(2), { kind: 'play', index: 2, pile: 0, opened: false, points: 100, towerBonus: 1000, clearBonus: 0 });
+  assert.deepEqual(board.play(2), { kind: 'play', index: 2, pile: 0, opened: false, multi: 1, points: 100, towerBonus: 1000, clearBonus: 0 });
   assert.equal(board.play(0).towerBonus, 2000);
   assert.equal(board.play(1).towerBonus, 3000);
   assert.equal(board.score, 600 + 6000);
@@ -215,6 +215,38 @@ test('Festgefahren erst, wenn auf keine der Ablagen etwas passt', () => {
   assert.equal(board.hasMoves(), true);
   board.play(0);
   assert.equal(board.finished, 'stuck');
+});
+
+test('Tempo: nach 3 schnellen Karten doppelt, nach 6 dreifach, höchstens dreifach', () => {
+  const deck = [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
+  const board = new Board(deck);
+  const seen = [];
+  for (let n = 1; n <= 28; n++) seen.push(board.play(28 - n, n * 1000).multi);
+  assert.deepEqual(seen, [1, 1, 1, 2, 2, 2, ...Array(22).fill(3)]);
+  // Multipliziert werden nur die Serienpunkte, nicht Turmspitzen und Reststapel.
+  assert.equal(board.score, 600 + 3000 + 115_500 + 6000 + 6000);
+});
+
+test('Tempo: eine Pause setzt zurück, Ziehen allein nicht', () => {
+  const deck = [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
+  const board = new Board(deck);
+  let now = 0;
+  for (let i = 27; i > 23; i--) board.play(i, now += 1000);
+  assert.deepEqual(board.view(now).tempo, { multi: 2, left: 3000, full: 3000 });
+  assert.deepEqual(board.view(now + 1000).tempo, { multi: 2, left: 2000, full: 3000 });
+  board.draw();
+  assert.equal(board.view(now + 1000).tempo.multi, 2);
+  assert.deepEqual(board.view(now + 3250).tempo, { multi: 1, left: 0, full: 3000 });
+  board.piles[0] = deck[24];
+  assert.equal(board.play(23, now + 3250).multi, 1);
+  assert.equal(board.view(now + 3250).tempo.multi, 1);
+});
+
+test('Tempo: ohne Zeitangabe oder mit Fenster 0 bleibt es beim einfachen Wert', () => {
+  const deck = [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
+  const [plain, off] = [new Board(deck), new Board(deck, 0)];
+  for (let i = 27; i >= 0; i--) { plain.play(i); off.play(i, 5); }
+  assert.deepEqual([plain.score, off.score], [52_600, 52_600]);
 });
 
 test('500 zufällige Partien: Kartenzahl und Punkte bleiben stimmig', () => {

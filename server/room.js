@@ -1,17 +1,20 @@
 // Ein Raum: Spieler, Phasen und Uhr. Kennt keine WebSockets – jeder Spieler hat
 // nur eine send(message)-Funktion, solange er verbunden ist.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Board, STOCK_SIZE, TABLEAU_SIZE } from './game.js';
+import { Board, STOCK_SIZE, TABLEAU_SIZE, TEMPO } from './game.js';
 import { solvableDeck } from './solver.js';
 import { BOT_NAMES, DRAW, LEVELS, chooseMove, thinkTime } from './bot.js';
 
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
 export const ROUNDS = 10;
+/** Der Totenkopf: wie viele nach dieser Runde höchstens übrig bleiben. Der Rest schaut zu. */
+export const SURVIVORS = { 7: 4, 8: 3, 9: 2 };
 
 export const DEFAULT_TIMING = {
   countdown: 3500,
   round: 3 * 60_000,
+  tempo: TEMPO,
   roundPause: 25_000, // Zwischenstand mit Punkteverlauf, danach geht es von selbst weiter
   grace: 20_000, // so lange zählt ein getrennter Spieler noch als anwesend
   lobbyGrace: 5 * 60_000, // Lobby: Zeit, um den Link in einer anderen App zu teilen
@@ -30,6 +33,7 @@ export class Room {
     this.phase = 'lobby'; // lobby | countdown | playing | roundEnd | gameEnd
     this.round = 0;
     this.ranking = null;
+    this.cut = null; // Totenkopfrunde: so viele kommen weiter
     this.roundStart = 0;
     this.timeline = null; // Punkteverlauf der letzten Runde, siehe buildTimeline()
     this.timer = null;
@@ -45,6 +49,11 @@ export class Room {
   /** Menschen, die gerade da sind. Bots haben nie eine Leitung. */
   get connected() {
     return this.players.filter((p) => p.send);
+  }
+
+  /** Wer noch im Spiel ist; die anderen hat der Totenkopf geholt. */
+  get alive() {
+    return this.players.filter((p) => p.out === null);
   }
 
   get bots() {
@@ -87,6 +96,9 @@ export class Room {
       ready: false,
       total: 0,
       rounds: [],
+      out: null, // Runde, nach der Schluss war
+      watching: null, // wem ein Ausgeschiedener zusieht
+      clock: 0, // Bots: eigene Uhr, damit schnelles Vorspulen ihnen kein Tempo schenkt
       board: null,
       points: [],
     };
@@ -137,7 +149,9 @@ export class Room {
     this.touch();
     if (this.waitingForAnyone) this.startCountdown();
     else this.broadcast();
-    if (this.phase === 'playing' && player.board) this.sendBoard(player);
+    if (this.phase !== 'playing') return;
+    if (player.board) this.sendBoard(player);
+    else this.watch(player);
   }
 
   disconnect(player) {
@@ -179,6 +193,8 @@ export class Room {
     for (const p of this.players) {
       p.total = 0;
       p.rounds = [];
+      p.out = null;
+      p.watching = null;
     }
     this.round = 0;
     this.startCountdown();
@@ -189,6 +205,8 @@ export class Room {
     this.round += 1;
     this.ranking = null;
     this.timeline = null;
+    const keep = SURVIVORS[this.round];
+    this.cut = keep && this.alive.length > keep ? keep : null;
     for (const p of this.players) {
       p.ready = false;
       p.board = null;
@@ -199,34 +217,42 @@ export class Room {
 
   startRound() {
     const deck = this.newDeck();
-    for (const p of this.players) p.board = new Board(deck);
     this.roundStart = Date.now();
+    for (const p of this.alive) {
+      p.board = new Board(deck, this.timing.tempo);
+      p.clock = this.roundStart;
+    }
     this.setPhase('playing', this.timing.round, () => this.endRound());
-    for (const p of this.players) this.sendBoard(p);
-    for (const p of this.bots) this.scheduleBot(p, 1200); // erst die Karten ansehen
+    for (const p of this.alive) this.sendBoard(p);
+    for (const p of this.connected) if (p.out !== null) this.watch(p, p.watching);
+    for (const p of this.alive) if (p.bot) this.scheduleBot(p, 1200); // erst die Karten ansehen
   }
 
   /** Der nächste Zug eines Bots nach einer Bedenkzeit. */
   scheduleBot(bot, extra = 0) {
     clearTimeout(bot.timer);
     // Sind alle Menschen fertig, soll niemand minutenlang auf Bots warten.
-    const watching = !this.players.some((p) => !p.bot && !p.board.finished && this.isPresent(p));
-    const pause = (thinkTime(bot.bot) + extra) * this.timing.botPace * (watching ? 0.2 : 1);
+    // Sind nur noch Bots im Spiel, geht es doppelt so schnell; so lässt sich noch folgen.
+    const humans = this.alive.filter((p) => !p.bot && this.isPresent(p));
+    const speed = humans.some((p) => !p.board.finished) ? 1 : humans.length ? 5 : 2;
+    const think = thinkTime(bot.bot) + extra;
     bot.timer = setTimeout(() => {
       if (this.phase !== 'playing' || !bot.board) return;
+      bot.clock += think;
       const move = chooseMove(bot.board.view(), bot.bot);
       if (move === DRAW) this.draw(bot);
       else if (move !== null) this.play(bot, move);
       if (this.phase === 'playing' && !bot.board.finished) this.scheduleBot(bot);
-    }, pause);
+    }, (think * this.timing.botPace) / speed);
     bot.timer.unref?.();
   }
 
   endRound() {
-    for (const p of this.players) {
+    for (const p of this.alive) {
       p.rounds.push(p.board.score);
       p.total += p.board.score;
     }
+    if (this.cut) for (const p of this.standing((q) => q.total).slice(this.cut)) p.out = this.round;
     this.ranking = this.computeRanking();
     this.timeline = this.buildTimeline();
     if (this.round >= ROUNDS) this.setPhase('gameEnd');
@@ -239,15 +265,29 @@ export class Room {
     else this.startCountdown();
   }
 
+  /**
+   * Reihenfolge der Überlebenden für den Totenkopf. Er braucht immer eine Entscheidung, deshalb
+   * zählt bei gleichem Stand die Rundenpunktzahl, dann wer sie früher hatte. Wer das Spiel
+   * verlassen hat, steht hinten: Im Finale sollen Leute sitzen, die da sind.
+   */
+  standing(score) {
+    const reached = (p) => p.points.at(-1)?.[0] ?? Infinity;
+    return this.alive.sort((a, b) => this.isPresent(b) - this.isPresent(a) || score(b) - score(a)
+      || (b.board?.score ?? 0) - (a.board?.score ?? 0) || (reached(a) < reached(b) ? -1 : reached(a) > reached(b) ? 1 : 0));
+  }
+
   computeRanking() {
-    const sorted = [...this.players].sort((a, b) => b.total - a.total);
+    const last = (p) => p.out ?? Infinity; // wer länger dabei war, steht weiter vorn
+    const better = (a, b) => last(a) > last(b) || (last(a) === last(b) && a.total > b.total);
+    const sorted = [...this.players].sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
     return sorted.map((p) => ({
       id: p.id,
       name: p.name,
-      place: 1 + sorted.filter((o) => o.total > p.total).length,
+      place: 1 + sorted.filter((o) => better(o, p)).length,
+      out: p.out,
       total: p.total,
       rounds: [...p.rounds],
-      cleared: p.board.finished === 'cleared',
+      cleared: p.board?.finished === 'cleared',
     }));
   }
 
@@ -256,12 +296,12 @@ export class Room {
     return Math.min(this.timing.round, Math.max(0, Date.now() - this.roundStart));
   }
 
-  /** Wer wann wie viele Punkte hatte – einmal beim Rundenende festgehalten, danach unverändert. */
+  /** points ist null, wenn jemand nur zugesehen hat. Wer wann wie viele Punkte hatte – einmal beim Rundenende festgehalten, danach unverändert. */
   buildTimeline() {
     return {
       duration: this.timing.round,
       elapsed: this.roundTime(),
-      players: this.players.map((p) => ({ id: p.id, name: p.name, points: p.points })),
+      players: this.players.map((p) => ({ id: p.id, name: p.name, points: p.board && p.points })),
     };
   }
 
@@ -286,15 +326,22 @@ export class Room {
     if (!this.settle()) this.broadcast();
   }
 
+  /** Auf wessen „Weiter“ gewartet wird: Überlebende; ist kein Mensch mehr dabei, alle Zuschauer. */
+  get voters() {
+    const alive = this.connected.filter((p) => p.out === null);
+    return this.phase === 'gameEnd' || !alive.length ? this.connected : alive;
+  }
+
   /** Geht weiter, sobald auf niemanden mehr gewartet wird. */
   settle() {
     if (this.phase === 'playing') {
-      const active = this.players.some((p) => !p.board.finished && this.isPresent(p));
+      const { alive } = this;
+      const active = alive.some((p) => !p.board.finished && this.isPresent(p));
       const anyoneHere = this.players.some((p) => !p.bot && this.isPresent(p));
-      const allDone = this.players.every((p) => p.board.finished);
+      const allDone = alive.every((p) => p.board.finished);
       if (allDone || (!active && anyoneHere)) return this.endRound(), true;
     } else if (this.phase === 'roundEnd' || this.phase === 'gameEnd') {
-      const here = this.connected;
+      const here = this.voters;
       const enough = this.phase !== 'gameEnd' || this.playable >= MIN_PLAYERS;
       if (here.length > 0 && enough && here.every((p) => p.ready)) {
         if (this.phase === 'gameEnd') this.beginGame();
@@ -337,7 +384,7 @@ export class Room {
   play(player, index) {
     if (this.phase !== 'playing' || !player.board || !Number.isInteger(index)) return;
     this.touch();
-    const event = player.board.play(index);
+    const event = player.board.play(index, this.timeOf(player));
     if (event) {
       // [Zeit, Rundenpunkte, 0 | 1 = Turm geschafft | 2 = alles abgeräumt]
       const mark = player.board.finished === 'cleared' ? 2 : event.towerBonus > 0 ? 1 : 0;
@@ -349,6 +396,20 @@ export class Room {
       // Doppeltipp auf eine schon gespielte Karte ist kein Fehler, den man sehen muss.
       player.send?.({ t: 'reject', card: index });
     }
+  }
+
+  timeOf(player) {
+    return player.bot ? player.clock : Date.now();
+  }
+
+  /** Ausgeschiedene sehen einem Überlebenden zu; ohne gültige Wahl dem, der gerade vorn liegt. */
+  watch(player, id = null) {
+    if (this.phase !== 'playing' || player.out === null) return;
+    const live = (p) => p.total + p.board.score;
+    const target = this.alive.find((p) => p.id === id) ?? this.standing(live)[0];
+    if (!target) return;
+    player.watching = target.id;
+    player.send?.(this.boardMessage(target));
   }
 
   draw(player) {
@@ -365,8 +426,15 @@ export class Room {
 
   // ---------- Nachrichten ----------
 
+  boardMessage(player, event = null) {
+    return { t: 'board', of: player.id, round: this.round, ...player.board.view(this.timeOf(player)), event };
+  }
+
   sendBoard(player, event = null) {
-    player.send?.({ t: 'board', round: this.round, ...player.board.view(), event });
+    const viewers = this.connected.filter((p) => p === player || (p.out !== null && p.watching === player.id));
+    if (!viewers.length) return;
+    const message = this.boardMessage(player, event);
+    for (const p of viewers) p.send(message);
   }
 
   broadcast() {
@@ -378,6 +446,9 @@ export class Room {
   /** Öffentlicher Stand – enthält nie Karten, auch nicht die der Mitspieler. */
   view() {
     const inRound = this.phase === 'playing';
+    const live = (p) => p.total + (inRound && p.board ? p.board.score : 0);
+    // Wen der Totenkopf holen würde, wenn die Runde jetzt endete.
+    const doomed = this.cut && (inRound || this.phase === 'countdown') ? this.standing(live).slice(this.cut) : [];
     return {
       t: 'room',
       code: this.code,
@@ -389,6 +460,7 @@ export class Room {
       hostId: this.host?.id ?? null,
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
+      cut: this.cut,
       ranking: this.ranking,
       timeline: this.timeline,
       players: this.players.map((p) => ({
@@ -397,7 +469,9 @@ export class Room {
         bot: p.bot,
         connected: Boolean(p.bot || p.send),
         ready: Boolean(p.bot) || p.ready,
-        score: p.total + (inRound && p.board ? p.board.score : 0),
+        out: p.out,
+        danger: doomed.includes(p),
+        score: live(p),
         roundScore: p.board?.score ?? 0,
         streak: p.board?.streak ?? 0,
         cardsLeft: p.board?.cardsLeft ?? TABLEAU_SIZE,

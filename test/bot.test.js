@@ -128,11 +128,11 @@ test('Allein gegen Bots: sie spielen selbst, ganze Partie und noch einmal', () =
     assert.equal(room.round, round);
     for (let s = 0; s < ROUND / 100 && room.phase === 'playing'; s++) {
       mock.timers.tick(100);
-      if (s === 100) playOut(room, anna.player);
+      if (s === 100 && anna.player.board) playOut(room, anna.player);
     }
     assert.equal(room.phase, round < ROUNDS ? 'roundEnd' : 'gameEnd');
     assert.ok(room.timeline.elapsed < 90_000, 'fertige Menschen warten nicht lange auf Bots');
-    assert.ok(bots.every((b) => b.board.finished && b.rounds.length === round));
+    assert.ok(bots.every((b) => (b.out ?? round) < round || (b.board.finished && b.rounds.length === round)));
     if (round < ROUNDS) {
       room.setReady(anna.player);
       assert.equal(room.phase, 'countdown');

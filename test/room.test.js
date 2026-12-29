@@ -322,7 +322,7 @@ test('Verlauf: Ziehen und abgelehnte Züge hinterlassen keine Einträge', () => 
 });
 
 test('Kein Reststapel-Bonus, wenn die Zeit abläuft', () => {
-  const { room, moves, clients: [a] } = solvedRoom();
+  const { room, moves, clients: [a] } = solvedRoom(['Anna', 'Ben'], { timing: { tempo: 0 } });
   let expected = 0, streak = 0, tips = 0;
   for (const move of moves.slice(0, -1)) {
     step(room, a.player, move);
@@ -421,9 +421,9 @@ test('Clients erfahren weder den Lösungsweg noch Karten über den Raumstand', (
   const { room, clients: [a] } = runningRoom();
   playOut(room, a.player);
   mock.timers.tick(ROUND);
-  assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
+  assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'cut', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
     'phase', 'players', 'ranking', 'remaining', 'round', 'rounds', 't', 'timeline']);
   assert.deepEqual(Object.keys(a.last('board')).sort(),
-    ['cards', 'event', 'finished', 'piles', 'round', 'score', 'stock', 'streak', 't', 'towers']);
+    ['cards', 'event', 'finished', 'of', 'piles', 'round', 'score', 'stock', 'streak', 't', 'tempo', 'towers']);
   for (const p of a.last('room').timeline.players) assert.deepEqual(Object.keys(p), ['id', 'name', 'points']);
 });
