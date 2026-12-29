@@ -3,6 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Board, STOCK_SIZE, TABLEAU_SIZE } from './game.js';
 import { solvableDeck } from './solver.js';
+import { BOT_NAMES, DRAW, LEVELS, chooseMove, thinkTime } from './bot.js';
 
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
@@ -15,6 +16,7 @@ export const DEFAULT_TIMING = {
   grace: 20_000, // so lange zählt ein getrennter Spieler noch als anwesend
   lobbyGrace: 5 * 60_000, // Lobby: Zeit, um den Link in einer anderen App zu teilen
   emptyRoom: 15 * 60_000,
+  botPace: 1, // Bedenkzeit der Bots als Faktor, in Tests kürzer
   maxIdle: 6 * 60 * 60_000,
 };
 
@@ -40,32 +42,45 @@ export class Room {
 
   // ---------- Spieler ----------
 
+  /** Menschen, die gerade da sind. Bots haben nie eine Leitung. */
   get connected() {
     return this.players.filter((p) => p.send);
   }
 
-  /** Verbunden oder erst seit Kurzem weg. */
+  get bots() {
+    return this.players.filter((p) => p.bot);
+  }
+
+  /** Wie viele jetzt mitspielen könnten, Bots eingeschlossen. */
+  get playable() {
+    return this.connected.length + this.bots.length;
+  }
+
+  /** Verbunden oder erst seit Kurzem weg; Bots sind immer da. */
   isPresent(player, grace = this.timing.grace) {
-    return Boolean(player.send) || Date.now() - player.leftAt < grace;
+    return Boolean(player.bot || player.send) || Date.now() - player.leftAt < grace;
   }
 
   /** Wer den Raum erstellt hat; ist er länger weg, der nächste anwesende Spieler. */
   get host() {
     const owner = this.players.find((p) => p.id === this.ownerId);
     if (owner && this.isPresent(owner)) return owner;
-    return this.connected[0] ?? owner ?? this.players[0] ?? null;
+    return this.connected[0] ?? owner ?? this.players.find((p) => !p.bot) ?? null;
   }
 
   joinProblem() {
     if (this.phase !== 'lobby' && this.phase !== 'gameEnd') return 'running';
-    if (this.players.length >= MAX_PLAYERS) return 'full';
+    if (this.players.length - this.bots.length >= MAX_PLAYERS) return 'full';
     return null;
   }
 
-  addPlayer(name, send) {
+  addPlayer(name, send, bot = null) {
+    // Menschen gehen vor: Im vollen Raum macht der zuletzt geholte Bot Platz.
+    if (!bot && this.players.length >= MAX_PLAYERS) this.remove(this.bots.at(-1));
     const player = {
       id: randomUUID().slice(0, 8),
-      token: randomBytes(18).toString('base64url'),
+      token: bot ? null : randomBytes(18).toString('base64url'),
+      bot, // null oder Spielstärke
       name: this.uniqueName(name),
       send,
       leftAt: 0,
@@ -76,9 +91,33 @@ export class Room {
       points: [],
     };
     this.players.push(player);
-    this.ownerId ??= player.id;
+    if (!bot) this.ownerId ??= player.id;
     this.touch();
     return player;
+  }
+
+  /** Bot in die Lobby holen. Liefert einen Fehlercode oder null. */
+  addBot(player, level) {
+    if (this.phase !== 'lobby') return 'running';
+    if (player !== this.host) return 'botsByHost';
+    if (this.players.length >= MAX_PLAYERS) return 'full';
+    if (typeof level !== 'string' || !Object.hasOwn(LEVELS, level)) return null;
+    const taken = new Set(this.players.map((p) => p.name));
+    this.addPlayer(BOT_NAMES.find((name) => !taken.has(name)) ?? BOT_NAMES[0], null, level);
+    this.broadcast();
+    return null;
+  }
+
+  removeBot(player, id) {
+    if (this.phase !== 'lobby') return 'running';
+    if (player !== this.host) return 'botsByHost';
+    const bot = this.bots.find((p) => p.id === id);
+    if (bot) {
+      this.remove(bot);
+      this.touch();
+      this.broadcast();
+    }
+    return null;
   }
 
   uniqueName(name) {
@@ -121,7 +160,7 @@ export class Room {
 
   remove(player) {
     this.players = this.players.filter((p) => p !== player);
-    if (this.ownerId === player.id) this.ownerId = (this.connected[0] ?? this.players[0])?.id ?? null;
+    if (this.ownerId === player.id) this.ownerId = (this.connected[0] ?? this.players.find((p) => !p.bot))?.id ?? null;
   }
 
   // ---------- Ablauf ----------
@@ -130,7 +169,7 @@ export class Room {
   start(player) {
     if (this.phase !== 'lobby' && this.phase !== 'gameEnd') return 'running';
     if (player !== this.host) return 'notHost';
-    if (this.connected.length < MIN_PLAYERS) return 'tooFew';
+    if (this.playable < MIN_PLAYERS) return 'tooFew';
     this.beginGame();
     return null;
   }
@@ -164,6 +203,23 @@ export class Room {
     this.roundStart = Date.now();
     this.setPhase('playing', this.timing.round, () => this.endRound());
     for (const p of this.players) this.sendBoard(p);
+    for (const p of this.bots) this.scheduleBot(p, 1200); // erst die Karten ansehen
+  }
+
+  /** Der nächste Zug eines Bots nach einer Bedenkzeit. */
+  scheduleBot(bot, extra = 0) {
+    clearTimeout(bot.timer);
+    // Sind alle Menschen fertig, soll niemand minutenlang auf Bots warten.
+    const watching = !this.players.some((p) => !p.bot && !p.board.finished && this.isPresent(p));
+    const pause = (thinkTime(bot.bot) + extra) * this.timing.botPace * (watching ? 0.2 : 1);
+    bot.timer = setTimeout(() => {
+      if (this.phase !== 'playing' || !bot.board) return;
+      const move = chooseMove(bot.board.view(), bot.bot);
+      if (move === DRAW) this.draw(bot);
+      else if (move !== null) this.play(bot, move);
+      if (this.phase === 'playing' && !bot.board.finished) this.scheduleBot(bot);
+    }, pause);
+    bot.timer.unref?.();
   }
 
   endRound() {
@@ -234,13 +290,13 @@ export class Room {
   settle() {
     if (this.phase === 'playing') {
       const active = this.players.some((p) => !p.board.finished && this.isPresent(p));
-      const anyoneHere = this.players.some((p) => this.isPresent(p));
+      const anyoneHere = this.players.some((p) => !p.bot && this.isPresent(p));
       const allDone = this.players.every((p) => p.board.finished);
       if (allDone || (!active && anyoneHere)) return this.endRound(), true;
     } else if (this.phase === 'roundEnd' || this.phase === 'gameEnd') {
       const here = this.connected;
-      const needed = this.phase === 'gameEnd' ? MIN_PLAYERS : 1;
-      if (here.length >= needed && here.every((p) => p.ready)) {
+      const enough = this.phase !== 'gameEnd' || this.playable >= MIN_PLAYERS;
+      if (here.length > 0 && enough && here.every((p) => p.ready)) {
         if (this.phase === 'gameEnd') this.beginGame();
         else this.startCountdown();
         return true;
@@ -269,6 +325,7 @@ export class Room {
 
   destroy() {
     clearTimeout(this.timer);
+    for (const p of this.bots) clearTimeout(p.timer);
   }
 
   touch() {
@@ -337,8 +394,9 @@ export class Room {
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,
-        connected: Boolean(p.send),
-        ready: p.ready,
+        bot: p.bot,
+        connected: Boolean(p.bot || p.send),
+        ready: Boolean(p.bot) || p.ready,
         score: p.total + (inRound && p.board ? p.board.score : 0),
         roundScore: p.board?.score ?? 0,
         streak: p.board?.streak ?? 0,

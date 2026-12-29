@@ -130,7 +130,10 @@ input::placeholder { color: #a39a8a; }
 #lobby-count { color: var(--grey); font-weight: 500; }
 .people li { display: flex; align-items: baseline; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid rgb(24 21 26 / .3); }
 .people .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3rem; font-weight: 700; margin-right: auto; }
-.tag { color: var(--grey); }
+.people .link { margin: -.6rem 0; color: var(--grey); }
+.bots { display: flex; align-items: baseline; gap: 1.1rem; margin-top: -.7rem; }
+.bots .link { min-width: 44px; font-weight: 700; }
+.tag { color: var(--grey); white-space: nowrap; }
 .tag.off { color: var(--red); }
 .away { opacity: .55; }
 

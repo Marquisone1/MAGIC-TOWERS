@@ -1,6 +1,6 @@
 # Magic Towers
 
-Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je drei Minuten, dauert also höchstens rund 35 Minuten.
+Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, auch allein gegen Bots, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je drei Minuten, dauert also höchstens rund 35 Minuten.
 
 ```bash
 npm install
@@ -15,6 +15,7 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 |---|---|
 | `server/game.js` | Spiellogik ohne Netzwerk: Türme, Zugprüfung, Punkte |
 | `server/solver.js` | sucht zu jeder Verteilung einen Lösungsweg und lässt nur lösbare zu |
+| `server/bot.js` | Mitspieler vom Server in drei Stärken |
 | `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Punkteverlauf, Wiedereinstieg |
 | `server/index.js` | Webserver und WebSockets |
 | `public/` | Oberfläche ohne Build-Schritt |
@@ -29,6 +30,18 @@ Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und 
 - Wer alle Türme abräumt, bekommt 500 Punkte für jede Karte, die noch im Nachziehstapel liegt. Läuft die Zeit ab oder geht nichts mehr, gibt es dafür nichts.
 - Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
 - Zwischen den Runden zeigt eine Grafik, wer wann wie viele Punkte gemacht hat.
+
+## Bots
+
+Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie sehen nur, was auch ein Mensch sieht: keine verdeckten Karten, keinen Stapel und keinen Lösungsweg.
+
+| Stärke | Spielweise | Punkte je Runde im Schnitt |
+|---|---|---|
+| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 3.200 |
+| mittel | deckt bevorzugt neue Karten auf | rund 7.300 |
+| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 9.800 |
+
+(Gemessen über 1.500 Verteilungen.) Sind alle Menschen mit der Runde fertig, spielen die Bots fünfmal so schnell zu Ende. Ist der Raum voll, macht ein Bot Platz, sobald ein Mensch beitritt.
 
 ## Regeln, die die Vorgabe offen ließ
 

@@ -57,6 +57,12 @@
       <input id="lobby-link" class="linkfield" readonly hidden aria-label="Link zum Raum">
       <h3>Dabei <span id="lobby-count"></span></h3>
       <ul id="lobby-players" class="people"></ul>
+      <div id="lobby-bots" class="bots" role="group" aria-label="Bot dazunehmen">
+        <span>Bot dazu:</span>
+        <button class="link" type="button" data-bot="leicht">leicht</button>
+        <button class="link" type="button" data-bot="mittel">mittel</button>
+        <button class="link" type="button" data-bot="schwer">schwer</button>
+      </div>
       <p id="lobby-error" class="error" role="alert" hidden></p>
       <button id="btn-start" class="btn primary wide" type="button">Partie starten</button>
       <p id="lobby-hint" class="hint"></p>

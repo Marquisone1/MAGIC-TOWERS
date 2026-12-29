@@ -36,6 +36,7 @@ const ERRORS = {
   full: 'Der Raum ist voll – es passen höchstens 6 Spieler hinein.',
   notHost: 'Nur wer den Raum leitet, kann starten.',
   tooFew: 'Es braucht mindestens 2 Spieler.',
+  botsByHost: 'Nur wer den Raum leitet, kann Bots dazunehmen oder entfernen.',
   session: 'Dein Platz in diesem Raum ist nicht mehr da.',
   tooMany: 'Zu viele Versuche. Bitte warte eine Minute.',
   busy: 'Der Server ist gerade voll. Versuch es später noch einmal.',
@@ -198,6 +199,14 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
     const inRoom = {
       start() {
         const problem = room.start(player);
+        if (problem) fail(problem);
+      },
+      addBot({ level }) {
+        const problem = room.addBot(player, level);
+        if (problem) fail(problem);
+      },
+      removeBot({ id }) {
+        const problem = room.removeBot(player, id);
         if (problem) fail(problem);
       },
       play: ({ card }) => room.play(player, card),

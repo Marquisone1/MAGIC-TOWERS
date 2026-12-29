@@ -286,7 +286,36 @@ async function regressions() {
   log('Regeln oben, hohe Punktestände, kein versehentliches „Weiter“, Verlassen wirkt sofort');
 }
 
-const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions()]);
+/** Allein gegen Bots: Lobby, Mitspielen, Ergebnisblatt. */
+async function bots() {
+  const a = await enter('Anna', { width: 360, height: 640 }, '/', quickBase);
+  assert.equal(await a.isDisabled('#btn-start'), true);
+  for (const level of ['leicht', 'mittel', 'schwer']) await a.click(`[data-bot="${level}"]`);
+  await a.waitForSelector('#lobby-players li:nth-child(4)');
+  await a.click('[aria-label="Wenzel entfernen"]');
+  await a.waitForFunction(() => document.querySelectorAll('#lobby-players li').length === 3);
+  await a.screenshot({ path: `${SHOTS}lobby-bots.png`, fullPage: true });
+  assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Lobby mit Bots: waagerechtes Scrollen');
+
+  const guest = await enter('Ben', { width: 390, height: 664 }, new URL(a.url()).pathname, quickBase);
+  assert.equal(await guest.isVisible('#lobby-bots'), false, 'Gäste holen keine Bots');
+  assert.equal(await guest.locator('#lobby-players button').count(), 0);
+  await guest.click('[data-leave]:visible');
+  await a.waitForFunction(() => document.querySelectorAll('#lobby-players li').length === 3);
+
+  await a.click('#btn-start');
+  await ready(a);
+  await a.waitForFunction(() => [...document.querySelectorAll('.chip:not(.me) .score')].some((el) => el.textContent !== '0'));
+  await a.waitForSelector('#results', { state: 'visible', timeout: 15_000 });
+  assert.equal(await a.locator('#results tbody tr').count(), 3);
+  await a.click('.chart');
+  await a.screenshot({ path: `${SHOTS}ergebnis-bots.png` });
+  await a.click('#btn-ready'); // auf Bots muss niemand warten
+  await a.waitForFunction(() => document.querySelector('#round-label').textContent === 'Runde 2 von 10');
+  log('Allein gegen Bots: dazunehmen, entfernen, spielen, weiter ohne Warten');
+}
+
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots()]);
 await browser.close();
 await server.close();
 await quick.close();

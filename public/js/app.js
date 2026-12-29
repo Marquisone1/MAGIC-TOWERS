@@ -253,17 +253,21 @@ function renderLobby() {
   $('lobby-players').replaceChildren(...room.players.map((p) =>
     h('li', { class: p.connected ? '' : 'away' }, h('span', { class: 'name', dir: 'auto' }, p.name), tags(p))));
   const online = room.players.filter((p) => p.connected).length;
+  $('lobby-bots').hidden = !isHost() || room.players.length >= room.maxPlayers;
   $('btn-start').hidden = !isHost();
   $('btn-start').disabled = online < room.minPlayers;
   const host = room.players.find((p) => p.id === room.hostId);
   $('lobby-hint').textContent = online < room.minPlayers
-    ? 'Teile den Link. Ab zwei Spielern geht es los.'
+    ? 'Teile den Link oder nimm einen Bot dazu. Ab zwei Spielern geht es los.'
     : isHost() ? '' : `Warte, bis ${host?.name ?? 'der Host'} startet.`;
   if (online >= room.minPlayers) showError('lobby-error', null);
 }
 
 function tags(p) {
   return [
+    p.bot && h('span', { class: 'tag' }, `Bot, ${p.bot}`),
+    p.bot && isHost() && h('button', { class: 'link', type: 'button', 'aria-label': `${p.name} entfernen`,
+      onclick: () => net.send('removeBot', { id: p.id }) }, 'Entfernen'),
     p.id === me && h('span', { class: 'tag' }, 'Du'),
     p.id === room.hostId && h('span', { class: 'tag' }, 'Host'),
     !p.connected && h('span', { class: 'tag off' }, 'offline'),
@@ -289,6 +293,9 @@ $('btn-copy').addEventListener('click', async () => {
   }
 });
 $('btn-start').addEventListener('click', () => net.send('start'));
+for (const el of document.querySelectorAll('[data-bot]')) {
+  el.addEventListener('click', () => net.send('addBot', { level: el.dataset.bot }));
+}
 
 // ---------- Spiel ----------
 
