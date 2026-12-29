@@ -8,6 +8,8 @@ export const rankOf = (card) => card % 13;
 export const ROWS = [3, 6, 9, 10];
 export const TABLEAU_SIZE = 28;
 export const TIPS = [0, 1, 2];
+export const STOCK_SIZE = 12; // so viele Karten kann man pro Runde ziehen
+export const STOCK_CARD_BONUS = 500; // je übrige Stapelkarte, nur wenn alles abgeräumt ist
 
 const ROW_START = [0, 3, 9, 18];
 
@@ -42,12 +44,12 @@ export function isNeighbour(a, b) {
 }
 
 export class Board {
-  /** deck: 28 Turmkarten, dann die erste Ablagekarte, dann 23 Karten Nachziehstapel. */
+  /** deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel; die letzten 11 bleiben aus dem Spiel. */
   constructor(deck) {
     if (deck.length !== 52 || new Set(deck).size !== 52) throw new Error('Ungültiges Kartendeck');
     this.tableau = deck.slice(0, TABLEAU_SIZE); // null = abgeräumt
     this.waste = deck[TABLEAU_SIZE];
-    this.stock = deck.slice(TABLEAU_SIZE + 1);
+    this.stock = deck.slice(TABLEAU_SIZE + 1, TABLEAU_SIZE + 1 + STOCK_SIZE);
     this.streak = 0;
     this.score = 0;
     this.finished = null; // null | 'cleared' | 'stuck'
@@ -84,7 +86,7 @@ export class Board {
     const points = this.streak * 100;
     const towerBonus = TIPS.includes(i) ? this.towers.filter(Boolean).length * 1000 : 0;
     const cleared = this.cardsLeft === 0;
-    const clearBonus = cleared ? this.stock.length * 200 : 0;
+    const clearBonus = cleared ? this.stock.length * STOCK_CARD_BONUS : 0;
     this.score += points + towerBonus + clearBonus;
 
     if (cleared) this.finished = 'cleared';

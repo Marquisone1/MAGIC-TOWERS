@@ -1,6 +1,6 @@
 # Magic Towers
 
-Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat drei Runden zu je drei Minuten.
+Multiplayer-Kartenspiel (Tri-Peaks-Solitär) für 2 bis 6 Spieler, direkt im Browser auf Handy, Tablet und PC. Alle spielen gleichzeitig mit denselben Karten auf dem eigenen Brett. Eine Partie hat zehn Runden zu je drei Minuten, dauert also höchstens rund 35 Minuten.
 
 ```bash
 npm install
@@ -14,7 +14,8 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 | Pfad | Inhalt |
 |---|---|
 | `server/game.js` | Spiellogik ohne Netzwerk: Türme, Zugprüfung, Punkte |
-| `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Wiedereinstieg |
+| `server/solver.js` | sucht zu jeder Verteilung einen Lösungsweg und lässt nur lösbare zu |
+| `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Punkteverlauf, Wiedereinstieg |
 | `server/index.js` | Webserver und WebSockets |
 | `public/` | Oberfläche ohne Build-Schritt |
 | `tools/art.py` | zerlegt die Linolschnitt-Vorlagen in Druckfarben und baut daraus alle Bilder; nur für neue Grafiken nötig |
@@ -22,11 +23,18 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 
 Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und der Nachziehstapel gehen nie an den Client, dort kommt nur „verdeckt“ und die Anzahl an. Räume liegen im Arbeitsspeicher: Ein Neustart beendet laufende Partien.
 
+## Runden und Punkte
+
+- 41 der 52 Karten sind im Spiel: 28 in den Türmen, eine offene Ablagekarte und 12 zum Nachziehen. Die übrigen 11 bleiben draußen.
+- Wer alle Türme abräumt, bekommt 500 Punkte für jede Karte, die noch im Nachziehstapel liegt. Läuft die Zeit ab oder geht nichts mehr, gibt es dafür nichts.
+- Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
+- Zwischen den Runden zeigt eine Grafik, wer wann wie viele Punkte gemacht hat.
+
 ## Regeln, die die Vorgabe offen ließ
 
 - Der Turmbonus kommt zusätzlich zu den Serienpunkten der Karte.
-- Wer die Verbindung verliert, hält das Rundenende höchstens 20 Sekunden auf. Die Uhr läuft weiter, zurückkommen kann man jederzeit.
-- Nach einer Runde geht es weiter, sobald alle „Weiter“ getippt haben, spätestens nach 15 Sekunden.
+- Wer die Verbindung verliert, hält das Rundenende höchstens rund 30 Sekunden auf (bis zu 10, um den Abbruch zu bemerken, dann 20 Wartezeit). Die Uhr läuft weiter, zurückkommen kann man jederzeit.
+- Nach einer Runde geht es weiter, sobald alle „Weiter“ getippt haben, spätestens nach 25 Sekunden.
 - In eine laufende Partie kann niemand neu einsteigen, danach schon.
 - Gleiche Punktzahl ergibt den gleichen Platz.
 

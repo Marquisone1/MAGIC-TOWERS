@@ -25,7 +25,7 @@
     <div class="scene" aria-hidden="true"></div>
     <div class="panel">
       <h1>Magic Towers</h1>
-      <p class="lead">Gleiche Karten, drei Minuten, alle gleichzeitig. Wer räumt seine Türme am besten ab?</p>
+      <p class="lead">Gleiche Karten, zehn Runden, alle gleichzeitig. Wer räumt seine Türme am besten ab?</p>
       <p id="home-error" class="error" role="alert" hidden></p>
       <button id="btn-seat" class="btn primary wide" type="button" hidden></button>
       <form id="form-name" autocomplete="off">
@@ -95,19 +95,20 @@
   <section id="results" class="results" aria-labelledby="results-title" hidden></section>
 
   <dialog id="rules">
-    <h2>So wird gespielt</h2>
-    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat drei Runden zu je drei Minuten.</p>
+    <h2 tabindex="-1" autofocus>So wird gespielt</h2>
+    <p>Alle bekommen dieselben Karten, jeder spielt auf seinem eigenen Brett. Eine Partie hat zehn Runden zu je höchstens drei Minuten.</p>
     <ul>
       <li>Tippe auf eine offene Karte, die genau <b>eins höher oder niedriger</b> ist als deine Ablagekarte. Die Farbe ist egal.</li>
       <li>Es geht im Kreis: König, Ass, 2.</li>
-      <li>Passt nichts, ziehst du vom Stapel (am PC auch mit der Leertaste).</li>
+      <li>Passt nichts, ziehst du vom Stapel (am PC auch mit der Leertaste). Er hat nur <b>zwölf Karten</b>.</li>
       <li>Verdeckte Karten drehen sich um, sobald nichts mehr auf ihnen liegt.</li>
+      <li>Jede Runde lässt sich ganz abräumen – wenn du den richtigen Weg findest.</li>
     </ul>
     <h3>Punkte</h3>
     <ul>
       <li><b>Serie:</b> 100, 200, 300 … für jede weitere Karte. Ziehen beendet die Serie.</li>
       <li><b>Turmspitzen:</b> 1.000 für die erste, 2.000 für die zweite, 3.000 für die dritte.</li>
-      <li><b>Alles abgeräumt:</b> 200 für jede Karte, die noch im Stapel liegt.</li>
+      <li><b>Alles abgeräumt:</b> 500 für jede Karte, die noch im Stapel liegt.</li>
     </ul>
     <form method="dialog"><button class="btn primary wide">Alles klar</button></form>
   </dialog>

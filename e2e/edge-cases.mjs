@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from '../server/index.js';
+import { assertChart, readChart, tableScores } from './chart-check.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SHOTS = fileURLToPath(new URL('./screenshots/', import.meta.url));
@@ -15,6 +16,9 @@ mkdirSync(SHOTS, { recursive: true });
 const deck = () => [...Array.from({ length: 28 }, (_, i) => 28 - i), 0, ...Array.from({ length: 23 }, (_, i) => 29 + i)];
 const server = createGameServer({ deck, timing: { countdown: 300 } });
 const port = await server.listen(0, '127.0.0.1');
+// Zweiter Server mit kurzen Runden, damit auch zu sechst ein Rundenende zu sehen ist.
+const quick = createGameServer({ deck, timing: { countdown: 300, round: 11_000 } });
+const quickBase = `http://127.0.0.1:${await quick.listen(0, '127.0.0.1')}`;
 const base = `http://127.0.0.1:${port}`;
 
 // Leitung, die sich kappen lässt (Playwrights setOffline lässt offene WebSockets am Leben).
@@ -35,16 +39,16 @@ const browser = await chromium.launch();
 const problems = [];
 const log = (text) => console.log(`✔ ${text}`);
 
-async function open(name, viewport, path = '/', context, origin = base) {
-  context ??= await browser.newContext({ viewport, hasTouch: viewport.width < 1000, locale: 'de-DE' });
+async function open(name, viewport, path = '/', context, origin = base, options = {}) {
+  context ??= await browser.newContext({ viewport, hasTouch: viewport.width < 1000, locale: 'de-DE', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
   await page.goto(origin + path);
   return page;
 }
-async function enter(name, viewport, path, origin) {
-  const page = await open(name, viewport, path, undefined, origin);
+async function enter(name, viewport, path, origin, options) {
+  const page = await open(name, viewport, path, undefined, origin, options);
   await page.fill('#name', name);
   await page.click('#btn-create');
   await page.waitForSelector('#lobby', { state: 'visible' });
@@ -71,7 +75,7 @@ async function specials() {
   log('Unpassende Karte wackelt und bleibt liegen');
 
   await b.keyboard.press('Space');
-  await b.waitForFunction(() => document.querySelector('#stock .count').textContent === '22');
+  await b.waitForFunction(() => document.querySelector('#stock .count').textContent === '11');
   log('Leertaste zieht am PC');
 
   await tapAt(a, 27);
@@ -103,9 +107,9 @@ async function specials() {
       await a.screenshot({ path: `${SHOTS}alles-abgeraeumt.png` });
     }
   }
-  await a.waitForFunction(() => document.querySelector('#players .me .score').textContent === '51.200');
+  await a.waitForFunction(() => document.querySelector('#players .me .score').textContent === '52.600');
   assert.match(await a.textContent('#note'), /abgeräumt/);
-  log('Alle Türme in einer Serie: 40.600 + 6.000 + 4.600 = 51.200 Punkte');
+  log('Alle Türme in einer Serie: 40.600 + 6.000 + 12 × 500 = 52.600 Punkte');
 }
 
 async function sizes() {
@@ -114,10 +118,10 @@ async function sizes() {
     ['handy-quer', { width: 740, height: 340 }], ['tablet', { width: 820, height: 1100 }],
     ['tablet-quer', { width: 1080, height: 750 }], ['pc', { width: 1680, height: 950 }],
   ];
-  const first = await enter('Maximiliane Berg', views[0][1]);
+  const first = await enter('Maximiliane Berg', views[0][1], '/', quickBase);
   const path = new URL(first.url()).pathname;
   const names = ['Ben', 'Çiğdem', 'Friedrich-Wilh.', 'Eva', 'Jo'];
-  const pages = [first, ...await Promise.all(names.map((n, i) => enter(n, views[i + 1][1], path)))];
+  const pages = [first, ...await Promise.all(names.map((n, i) => enter(n, views[i + 1][1], path, quickBase, { reducedMotion: n === 'Jo' ? 'reduce' : null })))];
   await first.waitForSelector('#lobby-players li:nth-child(6)');
   await first.screenshot({ path: `${SHOTS}lobby-6-klein.png`, fullPage: true });
   await first.click('#btn-start');
@@ -149,11 +153,143 @@ async function sizes() {
     assert.ok(!layout.cards.some((c) => hit(c, layout.hand) || hit(c, layout.waste)), `${name}: Brett überdeckt Hand`);
     log(`${name} ${size.width}×${size.height}: Karte ${layout.cards[0].width.toFixed(0)}×${layout.cards[0].height.toFixed(0)} px`);
   }));
+
+  // Rundenende durch Zeitablauf
+  await Promise.all(pages.map(async (page, i) => {
+    const [name] = views[i];
+    await page.waitForSelector('#results', { state: 'visible', timeout: 20_000 });
+    // Wer wenig Bewegung wünscht, sieht sofort das fertige Bild.
+    assert.equal(await page.getAttribute('.chart', 'data-state'), names[i - 1] === 'Jo' ? 'done' : 'running');
+    await page.waitForSelector('.chart[data-state="done"]');
+    await page.screenshot({ path: `${SHOTS}6er-verlauf-${name}.png` });
+    assertChart(await readChart(page), await tableScores(page, 3), name);
+  }));
+  log('Punkteverlauf zu sechst: auf allen Größen lesbar, bei „weniger Bewegung“ sofort fertig');
+
+  // Mitten in der Pause neu geladen: Blatt und fertiges Bild sind gleich wieder da.
+  await first.reload();
+  await first.waitForSelector('.chart[data-state="done"]', { timeout: 2000 });
+  assertChart(await readChart(first), await tableScores(first, 3), 'nach dem Neuladen');
+  await first.setViewportSize({ width: 568, height: 320 });
+  await first.waitForTimeout(200);
+  assertChart(await readChart(first), await tableScores(first, 3), 'nach dem Drehen');
+  await first.click('#btn-ready');
+  await first.waitForSelector('#results tbody tr.me.ready');
+  log('Neuladen in der Pause und Drehen des Handys: Blatt bleibt vollständig');
 }
 
-const results = await Promise.allSettled([specials(), sizes()]);
+/** Ergebnisblatt mit erfundenen Zahlen: Gleichstand, 0 Punkte, breite Namen, hohe Punkte, 2 und 6 Spieler. */
+async function sheets() {
+  const names = ['WWWWWWWWWWWWWWWW', 'Maximiliane Berg', 'gjpqy ÄÖÜ Çğ', '<b>Eva</b>', 'Friedrich-Wilh.', 'Jo'];
+  const run = (n, last) => Array.from({ length: n }, (_, i) => [Math.round((last * (i + 1)) / n), (i + 1) ** 2 * 100, i === n - 1 ? 2 : i % 9 === 8 ? 1 : 0]);
+  const cases = {
+    Gleichstand: () => run(12, 61_000),
+    'Null Punkte': () => [],
+    'Alles abgeräumt': (i) => run(23 - i * 3, 178_000 - i * 9000),
+    'Schnelle Runde': (i) => run(5 + i, 4000 + i * 300),
+  };
+  const views = [[320, 568], [390, 760], [740, 340], [820, 1100], [1440, 860]];
+  await Promise.all(views.map(async ([width, height]) => {
+    const context = await browser.newContext({ viewport: { width, height }, locale: 'de-DE' });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => problems.push(`${width}×${height}: ${e.message}`));
+    page.on('console', (m) => m.type() === 'error' && problems.push(`${width}×${height}: ${m.text()}`));
+    const ws = await new Promise((resolve) => {
+      page.routeWebSocket(/.*/, resolve).then(() => page.goto(`${base}/r/1234`));
+    });
+    const say = (message) => ws.send(JSON.stringify(message));
+    say({ t: 'joined', code: '1234', token: 'x', you: 'p1' });
+    for (const [what, points] of Object.entries(cases)) {
+      for (const count of [2, 6]) {
+        for (const final of [false, true]) {
+          const where = `${what}, ${count} Spieler, ${final ? 'Rangliste' : 'Runde'}, ${width}×${height}`;
+          const players = names.slice(0, count).map((name, i) => ({ id: `p${i}`, name, points: points(i) }));
+          const ranking = players.map(({ id, name, points: p }) => {
+            const score = p.at(-1)?.[1] ?? 0;
+            const rounds = Array(final ? 10 : 9).fill(score);
+            return { id, name, place: 1, rounds, total: score * rounds.length, cleared: false };
+          }).sort((a, b) => b.total - a.total);
+          const room = {
+            t: 'room', code: '1234', round: final ? 10 : 9, rounds: 10, duration: 180_000, hostId: 'p0', minPlayers: 2, maxPlayers: 6,
+            players: players.map(({ id, name }) => ({ id, name, connected: true, ready: false, score: 0, roundScore: 0, streak: 0, cardsLeft: 9, stockLeft: 0, towers: [false, false, false], finished: 'stuck' })),
+          };
+          say({ ...room, phase: 'playing', remaining: 1000, ranking: null, timeline: null });
+          await page.waitForSelector('#results', { state: 'hidden' });
+          say({ ...room, phase: final ? 'gameEnd' : 'roundEnd', remaining: final ? null : 25_000, ranking, timeline: { duration: 180_000, elapsed: 180_000, players } });
+          await page.waitForSelector('.chart[data-state]');
+          await page.click('.chart');
+          const view = await readChart(page);
+          assertChart(view, await tableScores(page, final ? 4 : 3), where);
+          assert.equal(view.signs, final ? 0 : players.flatMap((p) => p.points).filter(([, , mark]) => mark).length, `${where}: Türme und Sterne`);
+          assert.equal(await page.locator('#results b:text-is("Eva")').count(), 0, 'Namen sind nur Text');
+          await page.locator('#btn-ready').scrollIntoViewIfNeeded();
+          const button = await page.locator('#btn-ready').boundingBox();
+          assert.ok(button.y >= 0 && button.y + button.height <= height + 1, `${where}: Knopf nicht erreichbar`);
+          if (what === 'Alles abgeräumt' && count === 6) await page.screenshot({ path: `${SHOTS}blatt-${final ? 'rangliste' : 'runde'}-${width}.png` });
+        }
+      }
+    }
+    await context.close();
+  }));
+  log('Ergebnisblatt mit Gleichstand, 0 Punkten und langen Namen: keine Beschriftung überdeckt eine andere');
+}
+
+/** Kleinigkeiten, die beim Fehlersuchen aufgefallen sind und nicht wiederkommen sollen. */
+async function regressions() {
+  const small = { width: 320, height: 568 };
+  const reader = await open('Leser', { width: 390, height: 664 });
+  await reader.click('text=Spielregeln');
+  assert.equal(await reader.evaluate(() => document.querySelector('#rules').scrollTop), 0, 'Regeln beginnen oben');
+
+  const a = await enter('Anna', small, '/', quickBase);
+  const code = new URL(a.url()).pathname.slice(-4);
+  const b = await enter('Ben', { width: 740, height: 340 }, `/r/${code}`, quickBase);
+  const room = quick.rooms.get(code);
+  await a.click('#btn-start');
+  await Promise.all([ready(a), ready(b)]);
+  room.players.forEach((p) => { p.total = 212_400; });
+  room.broadcast();
+  await a.waitForFunction(() => document.querySelector('.chip .score').textContent === '212.400');
+  for (const page of [a, b]) {
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.chip')].filter((chip) => {
+      const range = document.createRange();
+      return [...chip.querySelectorAll('.score, .streak, .left')].some((el) => {
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().right > chip.getBoundingClientRect().right + 1;
+      });
+    }).map((chip) => chip.textContent)), [], 'Zu zweit: hoher Punktestand läuft über');
+  }
+  const ids = await a.evaluate(async () => {
+    const { faceHtml } = await import('/js/graphics.js');
+    return [0, 0, 13].flatMap((card) => [...faceHtml(card).matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  });
+  assert.equal(new Set(ids).size, ids.length, 'jedes Ass braucht eine eigene Kennung');
+
+  // Runde endet, während die Regeln offen sind und jemand weiter auf die Leertaste hämmert.
+  await a.click('#btn-menu');
+  await a.click('#menu [data-open="rules"]');
+  await a.waitForSelector('#results', { state: 'visible', timeout: 15_000 });
+  assert.equal(await a.locator('dialog[open]').count(), 0, 'Dialoge schließen vor dem Ergebnis');
+  for (let i = 0; i < 6; i++) await b.keyboard.press('Space');
+  assert.deepEqual(room.players.map((p) => p.ready), [false, false], 'niemand ist aus Versehen weiter');
+  assert.equal(await a.evaluate(() => document.querySelector('#game').inert), true, 'Spiel dahinter ist gesperrt');
+  await a.click('#btn-ready');
+  await a.waitForFunction(() => document.querySelector('#btn-ready').disabled);
+
+  // Verlassen wirkt sofort und gibt das Spiel dahinter wieder frei.
+  await b.click('#btn-ready');
+  await a.waitForSelector('#results', { state: 'hidden' });
+  await a.click('#btn-menu');
+  await a.click('[data-leave]:visible');
+  await a.waitForSelector('#home', { state: 'visible' });
+  await b.waitForSelector('#players li:nth-child(2).away');
+  log('Regeln oben, hohe Punktestände, kein versehentliches „Weiter“, Verlassen wirkt sofort');
+}
+
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions()]);
 await browser.close();
 await server.close();
+await quick.close();
 proxy.close();
 for (const r of results) if (r.status === 'rejected') { console.error('✖', r.reason); process.exitCode = 1; }
 if (problems.length) { console.error('✖ Fehler im Browser:', problems); process.exitCode = 1; }

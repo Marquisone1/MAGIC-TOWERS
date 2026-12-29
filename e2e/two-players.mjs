@@ -5,12 +5,13 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from '../server/index.js';
+import { assertChart, readChart, tableScores } from './chart-check.mjs';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const SHOTS = fileURLToPath(new URL('./screenshots/', import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 
-const server = createGameServer({ timing: { countdown: 1200 } });
+const server = createGameServer({ timing: { countdown: 400 } });
 const port = await server.listen(0, '127.0.0.1');
 const base = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch();
@@ -52,9 +53,37 @@ async function playOut(p) {
   while (phase(p) === 'playing' && (await move(p)));
 }
 
+let anna;
+let ben;
+
+/** Punkteverlauf nach einer echten Runde: läuft an, endet richtig und wird durch „Weiter“ nicht neu gebaut. */
+async function checkRoundChart() {
+  assert.equal(await anna.page.getAttribute('.chart', 'data-state'), 'running');
+  const early = await readChart(anna.page);
+  await anna.page.waitForTimeout(700);
+  const later = await readChart(anna.page);
+  assert.ok(later.labels[0].box.left > early.labels[0].box.left, 'Linien wachsen nach rechts');
+  await shot(anna, '7-zwischenstand-laeuft');
+
+  const chart = await anna.page.$('.chart');
+  await ben.page.click('#btn-ready');
+  const row = await anna.page.waitForSelector('#results tbody tr.ready');
+  assert.match(await row.textContent(), /Ben/);
+  assert.ok(await chart.evaluate((el) => el.isConnected), 'Verlauf wurde neu gebaut');
+  assert.ok((await readChart(anna.page)).labels[0].box.left >= later.labels[0].box.left, 'Verlauf fing von vorn an');
+
+  await ben.page.click('.chart'); // Antippen springt ans Ende
+  assertChart(await readChart(ben.page), await tableScores(ben.page, 3), 'Runde 1 Ben');
+  await anna.page.waitForSelector('.chart[data-state="done"]', { timeout: 8000 });
+  assertChart(await readChart(anna.page), await tableScores(anna.page, 3), 'Runde 1 Anna');
+  await shot(anna, '7-zwischenstand');
+  await shot(ben, '7-zwischenstand');
+  log('Punkteverlauf: wächst mit, endet beim Stand der Tabelle, „Weiter“ stört ihn nicht, Antippen springt ans Ende');
+}
+
 try {
-  const anna = await player('Anna', { ...devices['iPhone 13'], defaultBrowserType: undefined });
-  const ben = await player('Ben', { viewport: { width: 1280, height: 800 } });
+  anna = await player('Anna', { ...devices['iPhone 13'], defaultBrowserType: undefined });
+  ben = await player('Ben', { viewport: { width: 1280, height: 800 } });
 
   await anna.page.goto(base);
   await anna.page.waitForSelector('#home', { state: 'visible' });
@@ -115,28 +144,33 @@ try {
   await ben.page.waitForSelector('#players li:nth-child(2):not(.away)');
   log('Anna hat den Browser geschlossen und ist über den Link auf dasselbe Brett zurückgekehrt');
 
-  for (let round = 1; round <= 3; round++) {
+  for (let round = 1; round <= 10; round++) {
     if (round > 1) {
-      await Promise.all([anna, ben].map((p) => p.page.click('#btn-ready')));
+      const waiting = round === 2 ? [anna] : [anna, ben]; // Ben hat nach Runde 1 schon getippt
+      await Promise.all(waiting.map((p) => p.page.click('#btn-ready')));
       await Promise.all([anna, ben].map((p) => p.page.waitForFunction((r) =>
-        document.querySelector('#round-label').textContent === `Runde ${r} von 3`
+        document.querySelector('#round-label').textContent === `Runde ${r} von 10`
         && document.querySelector('#countdown').hidden
         && document.querySelectorAll('#field:not(.empty) .card.up').length === 10, round)));
-      await anna.page.waitForTimeout(400);
+      await anna.page.waitForTimeout(250);
     }
     await Promise.all([playOut(anna), playOut(ben)]);
     await Promise.all([anna, ben].map((p) => p.page.waitForSelector('#results', { state: 'visible' })));
-    await anna.page.waitForTimeout(500);
-    if (round === 1) await shot(anna, '7-zwischenstand');
+    if (round === 1) await checkRoundChart();
     log(`Runde ${round} zu Ende: ${(await anna.page.$$eval('#results tbody tr', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ')))).join(' | ')}`);
   }
-  await anna.page.waitForTimeout(500);
-  await shot(anna, '8-rangliste');
-  await shot(ben, '8-rangliste');
+  for (const p of [anna, ben]) {
+    await p.page.click('.chart');
+    const view = await readChart(p.page);
+    assertChart(view, await tableScores(p.page, 4), `Rangliste ${p.name}`);
+    assert.ok(view.lines.every(({ d }) => d.split('L').length === 11), 'Zehn Runden je Linie');
+    await shot(p, '8-rangliste');
+  }
+  log('Rangliste zeigt den Gesamtstand über alle zehn Runden');
   assert.equal(await anna.page.textContent('#btn-ready'), 'Nochmal spielen');
 
   await Promise.all([anna, ben].map((p) => p.page.click('#btn-ready')));
-  await ben.page.waitForFunction(() => document.querySelector('#round-label').textContent === 'Runde 1 von 3');
+  await ben.page.waitForFunction(() => document.querySelector('#round-label').textContent === 'Runde 1 von 10');
   assert.equal(await ben.page.textContent('#players li:nth-child(1) .score'), '0');
   log('„Nochmal spielen“ startet eine neue Partie bei 0 Punkten');
 

@@ -49,9 +49,11 @@ const pip = (suit, x, y, size) =>
 
 /** Ass: großes Farbzeichen, darin ein Turm als Aussparung, vom Rand des Zeichens beschnitten. */
 const ACE = [[1, 24, 92], [1, 16, 96], [2, 30, 92], [0, 13, 84]]; // Turm, Oberkante, Höhe
-function ace(suit, version) {
+let aces = 0;
+function ace(suit) {
   const [tower, y, height] = ACE[suit];
-  const id = `ace-${version}-${suit}`;
+  // Jedes Ass mit eigener Kennung: Verweise auf eine ausgeblendete Karte gehen ins Leere.
+  const id = `ace-${aces++}`;
   return `<clipPath id="${id}"><path transform="translate(50 50) scale(.9) translate(-50 -50)" d="${SUIT_PATHS[suit]}"/></clipPath>
     <path d="${SUIT_PATHS[suit]}"/>
     <g clip-path="url(#${id})"><image href="/art/tower-${tower}.webp" x="0" y="${y}" width="100" height="${height}"/></g>`;
@@ -68,7 +70,7 @@ function classic(card) {
     const half = `<image href="${courtUrl(card)}" x="3" y="4" width="94" height="67"/>`;
     art = `${half}<g transform="rotate(180 50 70)">${half}</g>`;
   } else if (rank === 'A') {
-    art = `<g transform="translate(13 33) scale(.74)">${ace(suit, 'c')}</g>`;
+    art = `<g transform="translate(13 33) scale(.74)">${ace(suit)}</g>`;
   } else {
     art = PIPS[rank].map(([x, y]) => pip(suit, x, y, PIPS[rank].length > 8 ? 17 : 20)).join('');
   }
@@ -80,7 +82,7 @@ function jumbo(card) {
   const suit = suitOf(card);
   const picture = isCourt(card)
     ? `<img src="${courtUrl(card)}" alt="" draggable="false">`
-    : `<svg viewBox="0 0 100 100">${rankLabel(card) === 'A' ? ace(suit, 'j') : pipMark(suit)}</svg>`;
+    : `<svg viewBox="0 0 100 100">${rankLabel(card) === 'A' ? ace(suit) : pipMark(suit)}</svg>`;
   return `<span class="jumbo"><span class="top${rankLabel(card) === '10' ? ' ten' : ''}"><b>${rankLabel(card)}</b>${suitSvg(suit)}</span><span class="pic">${picture}</span></span>`;
 }
 

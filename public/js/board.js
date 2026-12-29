@@ -111,6 +111,7 @@ export class BoardView {
 
   clear() {
     this.state = null;
+    this.awaitsDeal = true;
     this.field.classList.add('empty');
     this.waste.replaceChildren();
     this.waste.removeAttribute('aria-label');
@@ -135,8 +136,9 @@ export class BoardView {
     this.setStreak(next.streak);
     next.towers.forEach((won, t) => this.towers[t].classList.toggle('won', won));
 
-    const untouched = next.stock === 23 && next.cards.every((c) => c !== null);
-    if (fresh && untouched) this.deal();
+    // Nur das erste Brett nach dem Countdown wird ausgeteilt, nicht das nach einem Neuladen.
+    if (this.awaitsDeal && next.cards.every((c) => c !== null)) this.deal();
+    this.awaitsDeal = false;
     if (event?.kind === 'play') this.celebrate(event);
   }
 
@@ -158,7 +160,7 @@ export class BoardView {
 
   setStock(count) {
     this.stock.disabled = count === 0;
-    this.stock.dataset.layers = Math.min(3, Math.ceil(count / 8));
+    this.stock.dataset.layers = Math.min(3, Math.ceil(count / 4));
     this.stock.querySelector('.count').textContent = count || (this.state ? 'leer' : '');
     this.stock.setAttribute('aria-label', count ? `Ziehen, noch ${count} Karten` : 'Stapel leer');
   }

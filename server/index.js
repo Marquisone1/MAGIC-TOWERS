@@ -24,7 +24,7 @@ const CACHE = {
   '.webp': 'public, max-age=86400',
 };
 
-const HEARTBEAT_MS = 10_000;
+const HEARTBEAT_MS = 5000;
 const MAX_ROOMS = 1000;
 const MAX_MESSAGES_PER_SECOND = 25;
 const MAX_LOOKUPS_PER_MINUTE = 40; // je IP: Räume anlegen/suchen, bremst Code-Raten
@@ -62,7 +62,8 @@ function cleanName(value) {
   if (typeof value !== 'string') return '';
   // Steuer- und unsichtbare Zeichen raus, Leerraum zusammenfassen, 16 Zeichen.
   const text = value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
-  return [...text].slice(0, 16).join('').trim();
+  // Sichtbar muss auch etwas sein: Füllzeichen allein sind kein Name.
+  return /[^\s\u115F\u1160\u2800\u3164\uFFA0]/u.test(text) ? [...text].slice(0, 16).join('').trim() : '';
 }
 
 export function createGameServer({ timing, deck, trustProxy = false } = {}) {
@@ -109,7 +110,14 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
   function clientIp(req) {
     // Hinter Caddy/nginx: der letzte Eintrag stammt vom eigenen Proxy und ist nicht fälschbar.
     const forwarded = trustProxy && req.headers['x-forwarded-for'];
-    return forwarded ? forwarded.split(',').at(-1).trim() : req.socket.remoteAddress;
+    const ip = forwarded ? forwarded.split(',').at(-1).trim() : req.socket.remoteAddress ?? '';
+    // Ein IPv6-Anschluss hat Milliarden Adressen: gezählt wird sein /64-Netz.
+    if (!ip.includes(':') || ip.includes('.')) return ip;
+    const [head, tail] = ip.split('::');
+    const groups = head ? head.split(':') : [];
+    const rest = tail ? tail.split(':') : [];
+    while (tail !== undefined && groups.length + rest.length < 8) groups.push('0');
+    return [...groups, ...rest].slice(0, 4).join(':');
   }
 
   function lookupAllowed(ip) {
@@ -125,7 +133,7 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
     let room = null;
     let player = null;
     let budget = MAX_MESSAGES_PER_SECOND;
-    let budgetAt = Date.now();
+    let budgetAt = performance.now();
 
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -180,7 +188,7 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
         const problem = target ? target.joinProblem() : 'notFound';
         send({
           t: 'peek',
-          code: String(code).slice(0, 4),
+          code: typeof code === 'string' ? code.slice(0, 4) : '',
           problem: problem && { code: problem, message: ERRORS[problem] },
           seat: known ? { name: known.name, connected: Boolean(known.send) } : null,
         });
@@ -206,7 +214,7 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
     };
 
     ws.on('message', (data, isBinary) => {
-      const now = Date.now();
+      const now = performance.now();
       budget = Math.min(MAX_MESSAGES_PER_SECOND, budget + ((now - budgetAt) / 1000) * MAX_MESSAGES_PER_SECOND);
       budgetAt = now;
       if (--budget < 0 || isBinary) return ws.close(1008, 'Zu viele Nachrichten');
@@ -217,15 +225,24 @@ export function createGameServer({ timing, deck, trustProxy = false } = {}) {
       } catch {
         return ws.close(1007, 'Ungültige Nachricht');
       }
-      if (message === null || typeof message !== 'object') return;
+      // Alles hier kommt von außen: Feldtypen prüfen, bevor etwas damit rechnet.
+      if (typeof message?.t !== 'string') return;
       if (message.t === 'ping') return send({ t: 'pong' });
 
       // Wurde der Platz inzwischen von einem anderen Fenster übernommen, zählt dieses nicht mehr.
       if (player && player.ws !== ws) return;
       const handlers = player ? inRoom : beforeJoin;
       if (!Object.hasOwn(handlers, message.t)) return;
-      if (!player && !lookupAllowed(ip)) return fail('tooMany');
-      handlers[message.t](message);
+      // Wer seinen Platz schon hat, darf beliebig oft zurück; gebremst wird nur das Raten.
+      const seated = message.t === 'resume' && rooms.get(message.code)?.findByToken(message.token);
+      if (!player && !seated && !lookupAllowed(ip)) return fail('tooMany');
+      try {
+        handlers[message.t](message);
+      } catch (error) {
+        // Ein Fehler darf höchstens diese eine Verbindung kosten, nie alle Partien.
+        console.error(error);
+        ws.close(1011, 'Interner Fehler');
+      }
     });
 
     ws.on('close', () => {

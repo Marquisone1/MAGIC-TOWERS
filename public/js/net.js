@@ -1,6 +1,7 @@
 // WebSocket mit Herzschlag und automatischem Neuverbinden.
 const PING_EVERY = 4000;
 const SILENCE_LIMIT = 9000;
+const PONG_LIMIT = 5000;
 
 export class Net {
   constructor({ onOpen, onMessage, onDown }) {
@@ -21,15 +22,18 @@ export class Net {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     this.ws = ws;
     this.lastHeard = Date.now();
+    this.pingAt = Date.now(); // auch ein Verbindungsaufbau darf nicht ewig hängen
     ws.onopen = () => {
       if (ws !== this.ws) return;
       this.attempt = 0;
       this.lastHeard = Date.now();
+      this.pingAt = null;
       this.onOpen();
     };
     ws.onmessage = (e) => {
       if (ws !== this.ws) return;
       this.lastHeard = Date.now();
+      this.pingAt = null;
       const message = JSON.parse(e.data);
       if (message.t !== 'pong') this.onMessage(message);
     };
@@ -49,13 +53,15 @@ export class Net {
 
   beat() {
     if (!this.ws || this.stopped) return;
-    if (Date.now() - this.lastHeard > SILENCE_LIMIT) this.lost();
-    else this.send('ping');
+    // Nur ein unbeantworteter Ping zählt: In verdeckten Tabs läuft dieser Takt viel seltener.
+    if (this.pingAt && Date.now() - this.pingAt > PONG_LIMIT) return this.lost();
+    if (this.send('ping')) this.pingAt ??= Date.now();
   }
 
   wake() {
     if (this.stopped) return;
     if (!this.ws) this.connect();
+    else if (Date.now() - this.lastHeard > SILENCE_LIMIT) this.lost();
     else this.beat();
   }
 

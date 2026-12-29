@@ -70,9 +70,9 @@ test('Erstellen, beitreten, starten, ziehen – beide sehen es', async () => {
   const [boardA, boardB] = await Promise.all([a.next('board'), b.next('board')]);
   assert.deepEqual(boardA.cards, boardB.cards);
   a.send('draw');
-  assert.equal((await a.next('board')).stock, 22);
-  const room = await b.next('room', (m) => m.players[0].stockLeft === 22);
-  assert.equal(room.players[1].stockLeft, 23);
+  assert.equal((await a.next('board')).stock, 11);
+  const room = await b.next('room', (m) => m.players[0].stockLeft === 11);
+  assert.equal(room.players[1].stockLeft, 12);
 });
 
 test('Der Server lehnt unerlaubte Züge ab', async () => {
@@ -123,7 +123,7 @@ test('Fehler beim Beitreten: unbekannt, läuft schon, ohne Namen, falscher Token
   assert.equal((await c.next('error')).code, 'notFound');
   c.send('join', { code, name: 'Cem' });
   assert.equal((await c.next('error')).code, 'running');
-  c.send('create', { name: ' \u200b ' });
+  c.send('create', { name: ' \u3164\u200b ' });
   assert.equal((await c.next('error')).code, 'badName');
   c.send('resume', { code, token: 'geraten' });
   assert.equal((await c.next('error')).code, 'session');
@@ -152,6 +152,65 @@ test('Müll, zu große und zu viele Nachrichten bringen den Server nicht aus dem
   for (let i = 0; i < 200; i++) spam.send('ping');
   await closed;
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
+});
+
+test('Felder mit falschem Typ stürzen den Server nicht ab', async () => {
+  const evil = [{ toString: null }, { toString: 1, valueOf: 1 }, [], [[1]], null, true, -1, 1e99, 'x', '__proto__'];
+  const outside = await connect('10.8.0.1');
+  for (const t of evil) outside.ws.send(JSON.stringify({ t }));
+  outside.send('ping');
+  await outside.next('pong');
+  const lobby = await connect('10.8.0.2');
+  for (const t of ['peek', 'join', 'resume', 'create']) {
+    for (const x of evil.slice(0, 5)) lobby.send(t, { code: x, token: x, name: x });
+  }
+  lobby.send('ping');
+  await lobby.next('pong');
+
+  const { a, b } = await startedGame();
+  await a.next('board');
+  await b.next('board');
+  for (const card of evil) a.send('play', { card });
+  a.send('draw', { card: evil[0] });
+  assert.equal((await a.next('board', (m) => m.event?.kind === 'draw')).stock, 11);
+});
+
+test('Ein unerwarteter Fehler kostet nur die eine Verbindung', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { a, b, code } = await startedGame();
+  await a.next('board');
+  server.rooms.get(code).draw = () => { throw new Error('Absicht'); };
+  const closed = new Promise((r) => a.ws.once('close', r));
+  a.send('draw');
+  assert.equal(await closed, 1011);
+  await b.next('room', (m) => !m.players[0].connected);
+});
+
+test('Wer seinen Platz hat, kommt trotz Bremse zurück; IPv6 zählt je /64-Netz', async () => {
+  const ip = '10.7.0.1';
+  const a = await connect(ip);
+  a.send('create', { name: 'Anna' });
+  const seat = await a.next('joined');
+  for (const _ of [1, 2]) {
+    const guess = await connect(ip);
+    for (let i = 0; i < 22; i++) guess.send('peek', { code: 'zzzz' });
+    guess.send('ping');
+    await guess.next('pong');
+  }
+  const again = await connect(ip);
+  again.send('peek', { code: 'zzzz' });
+  assert.equal((await again.next('error')).code, 'tooMany');
+  again.send('resume', { code: seat.code, token: seat.token });
+  await again.next('joined');
+
+  for (const end of ['::1', '::2', ':a:b:c:d']) {
+    const c = await connect(`2001:db8:1:2${end}`);
+    for (let i = 0; i < 15; i++) c.send('peek', { code: 'zzzz' });
+    if (end === ':a:b:c:d') await c.next('error', (m) => m.code === 'tooMany');
+  }
+  const neighbour = await connect('2001:db8:1:3::1');
+  neighbour.send('peek', { code: 'zzzz' });
+  await neighbour.next('peek');
 });
 
 test('Codes durchprobieren wird je IP gebremst – auch über mehrere Verbindungen', async () => {

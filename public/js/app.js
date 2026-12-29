@@ -3,6 +3,7 @@ import { preloadImages, suitSvg, tally, towerOnPaper } from './graphics.js';
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
+import { gameChart, playerMark, roundChart } from './chart.js';
 
 // ---------- Gemerkte Plätze ----------
 // sessionStorage: der Platz dieses Tabs (überlebt Neuladen).
@@ -41,6 +42,8 @@ let pending = null; // Beitreten/Erstellen, solange die Verbindung noch aufgebau
 let seatOffer = null;
 let resultsTimer = null;
 let resultsKey = null;
+let held = false; // Ergebnis eben erst erschienen: Tippen zählt noch nicht
+let chart = null;
 
 const board = new BoardView({
   magic: new Magic($('magic')),
@@ -102,6 +105,7 @@ const handlers = {
   },
 
   room(next) {
+    if (!seat) return; // gerade gegangen, Nachricht war noch unterwegs
     const before = room;
     room = next;
     deadline = next.remaining === null ? null : performance.now() + next.remaining;
@@ -109,6 +113,7 @@ const handlers = {
   },
 
   board(next) {
+    if (!seat) return;
     if (room?.phase === 'playing') $('countdown').hidden = true;
     board.update(next);
     renderHand(next);
@@ -128,8 +133,6 @@ const handlers = {
     }
   },
 
-  left() { goHome(); },
-
   replaced() {
     net.stop();
     $('replaced').showModal();
@@ -141,14 +144,13 @@ const handlers = {
 function screen(name) {
   if (document.body.dataset.screen === name) return;
   document.body.dataset.screen = name;
-  if (name !== 'game') $('results').hidden = true;
+  if (name !== 'game') hideResults();
 }
 
 function goHome(message) {
   seat = room = me = null;
   linkCode = null;
   seatOffer = null;
-  clearTimeout(resultsTimer);
   store.set(sessionStorage, 'mt.seat', null);
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   history.replaceState(null, '', '/');
@@ -233,7 +235,7 @@ function render(before) {
   if (room.phase === 'countdown' && before?.phase !== 'countdown') {
     board.clear();
     renderHand(null);
-    $('menu').close();
+    closeDialogs();
   }
   $('countdown').hidden = room.phase !== 'countdown';
   $('game').classList.toggle('paused', room.phase !== 'playing');
@@ -249,7 +251,7 @@ function renderLobby() {
   $('lobby-code').replaceChildren(h('span', { class: 'sr-only' }, `Code ${[...room.code].join(' ')}`), ...cards);
   $('lobby-count').textContent = `${room.players.length} von ${room.maxPlayers}`;
   $('lobby-players').replaceChildren(...room.players.map((p) =>
-    h('li', { class: p.connected ? '' : 'away' }, h('span', { class: 'name' }, p.name), tags(p))));
+    h('li', { class: p.connected ? '' : 'away' }, h('span', { class: 'name', dir: 'auto' }, p.name), tags(p))));
   const online = room.players.filter((p) => p.connected).length;
   $('btn-start').hidden = !isHost();
   $('btn-start').disabled = online < room.minPlayers;
@@ -300,7 +302,7 @@ function renderPlayers(before) {
   const nodes = list.map((p) => {
     if (!chips.has(p.id)) {
       const parts = {
-        name: h('span', { class: 'name' }), score: h('b', { class: 'score' }),
+        name: h('span', { class: 'name', dir: 'auto' }), score: h('b', { class: 'score' }),
         streak: h('span', { class: 'streak' }), left: h('span', { class: 'left' }),
         towers: h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       };
@@ -334,7 +336,7 @@ function renderPlayers(before) {
 
 function status(p) {
   if (p.finished === 'cleared') return ['abgeräumt'];
-  if (p.finished === 'stuck') return [`fertig, ${p.cardsLeft} übrig`];
+  if (p.finished === 'stuck') return [h('span', { class: 'done' }, 'fertig, '), `${p.cardsLeft} übrig`];
   return [`${p.cardsLeft} `, h('span', { class: 'unit' }, p.cardsLeft === 1 ? 'Karte' : 'Karten')];
 }
 
@@ -395,55 +397,79 @@ setInterval(tickClock, 200);
 function renderResults(before) {
   const done = room.phase === 'roundEnd' || room.phase === 'gameEnd';
   if (!done) {
-    clearTimeout(resultsTimer);
-    resultsTimer = null;
     resultsKey = null;
-    $('results').hidden = true;
+    hideResults();
     return;
   }
   const key = `${room.phase}-${room.round}`;
   if (resultsKey === key) return updateReady();
   resultsKey = key;
+  clearTimeout(resultsTimer);
+  // Wer das Ende miterlebt, sieht den Verlauf im Zeitraffer; wer dazukommt, gleich das fertige Blatt.
+  const live = before?.phase === 'playing';
   const show = () => {
-    resultsTimer = null;
+    closeDialogs();
+    document.querySelectorAll('.pop').forEach((el) => el.remove());
+    // Wer bis zuletzt schnell tippt, trifft sonst aus Versehen „Weiter“, das über dem Stapel liegt.
+    held = live;
+    if (live) {
+      resultsTimer = setTimeout(() => {
+        held = false;
+        updateReady();
+      }, 1000);
+    }
     buildResults();
     $('results').hidden = false;
-    $('menu').close();
-    $('btn-ready').focus({ preventScroll: true });
+    $('game').inert = true;
+    chart?.start(live);
+    $('results-title').focus({ preventScroll: true });
   };
-  // Den letzten Zug noch kurz stehen lassen.
-  if (before?.phase === 'playing') resultsTimer = setTimeout(show, 1100);
+  // Den letzten Zug noch kurz stehen lassen, einen Jubel ganz.
+  if (live) resultsTimer = setTimeout(show, self()?.finished === 'cleared' ? 2000 : 1100);
   else show();
+}
+
+function hideResults() {
+  clearTimeout(resultsTimer);
+  chart?.stop();
+  chart = null;
+  held = false;
+  $('results').hidden = true;
+  $('game').inert = false;
 }
 
 function buildResults() {
   const final = room.phase === 'gameEnd';
   const { ranking } = room;
   const winners = ranking.filter((r) => r.place === 1);
-  const title = !final ? `Runde ${room.round} von ${room.rounds} vorbei`
+  const title = !final ? `Runde ${room.round} von ${room.rounds}`
     : winners.length > 1 ? 'Gleichstand!'
       : winners[0].id === me ? 'Du hast gewonnen!' : `${winners[0].name} gewinnt!`;
+  chart?.stop();
+  chart = !room.timeline ? null : final ? gameChart(room, me) : roundChart(room, me);
 
   const head = h('tr', {}, h('th', { scope: 'col' }, 'Platz'), h('th', { scope: 'col' }, 'Name'),
-    ranking[0].rounds.map((_, i) => h('th', { scope: 'col', class: 'num part' }, `R${i + 1}`)),
+    h('th', { scope: 'col', class: 'num part' }, final ? 'Beste Runde' : `Runde ${room.round}`),
     h('th', { scope: 'col', class: 'num' }, 'Gesamt'));
   const rows = ranking.map((r) => h('tr', { class: r.id === me ? 'me' : '', 'data-player': r.id },
     h('td', {}, `${r.place}.`),
-    h('td', { class: 'name' }, h('span', {}, r.name), h('span', { class: 'check', 'aria-label': 'bereit' })),
-    r.rounds.map((points) => h('td', { class: 'num part' }, fmt(points))),
+    h('td', { class: 'name' }, chart && playerMark(room.timeline, r.id),
+      h('span', { class: 'who', dir: 'auto' }, r.name), h('span', { class: 'check', 'aria-label': 'bereit' })),
+    h('td', { class: 'num part' }, fmt(final ? Math.max(...r.rounds) : r.rounds.at(-1))),
     h('td', { class: 'num total' }, fmt(r.total))));
 
-  $('results').replaceChildren(h('div', { class: 'panel' },
-    h('h2', { id: 'results-title' }, title),
-    final && podium(ranking),
-    h('table', {}, h('thead', {}, head), h('tbody', {}, rows)),
-    h('button', { id: 'btn-ready', class: 'btn primary wide', type: 'button', onclick: () => net.send('ready') },
-      final ? 'Nochmal spielen' : 'Weiter'),
-    h('p', { id: 'ready-hint', class: 'hint' }),
-    !final && h('p', { id: 'auto-next', class: 'hint' }),
-    final && h('button', { id: 'btn-force', class: 'btn wide', type: 'button', hidden: true, onclick: () => net.send('start') },
-      'Ohne Warten starten'),
-    final && h('button', { class: 'link', type: 'button', onclick: leave }, 'Raum verlassen')));
+  $('results').replaceChildren(h('div', { class: `panel ${final ? 'final' : ''}` },
+    h('h2', { id: 'results-title', tabindex: '-1' }, title),
+    h('div', { class: 'course' }, final && podium(ranking), chart?.el),
+    h('div', { class: 'tally-up' },
+      h('table', {}, h('thead', {}, head), h('tbody', {}, rows)),
+      h('button', { id: 'btn-ready', class: 'btn primary wide', type: 'button', onclick: () => net.send('ready') },
+        final ? 'Nochmal spielen' : 'Weiter'),
+      h('p', { id: 'ready-hint', class: 'hint' }),
+      !final && h('p', { id: 'auto-next', class: 'hint' }),
+      final && h('button', { id: 'btn-force', class: 'btn wide', type: 'button', hidden: true, onclick: () => net.send('start') },
+        'Ohne Warten starten'),
+      final && h('button', { class: 'link', type: 'button', onclick: leave }, 'Raum verlassen'))));
   updateReady();
 }
 
@@ -454,7 +480,7 @@ function podium(ranking) {
   return h('div', { class: 'podium', 'aria-hidden': 'true' }, order.map((r) =>
     h('div', { class: `step p${r.place}` },
       h('div', { class: 'mast', html: towerOnPaper([1, 0, 2][r.place - 1]) }),
-      h('b', {}, r.name))));
+      h('b', { dir: 'auto' }, r.name))));
 }
 
 function updateReady() {
@@ -464,7 +490,8 @@ function updateReady() {
   const mine = self();
   const waiting = room.players.filter((p) => p.connected && !p.ready);
   const alone = final && room.players.filter((p) => p.connected).length < room.minPlayers;
-  button.disabled = Boolean(mine?.ready);
+  button.disabled = held || Boolean(mine?.ready);
+  button.classList.toggle('held', held);
   for (const row of $('results').querySelectorAll('[data-player]')) {
     row.classList.toggle('ready', room.players.some((p) => p.id === row.dataset.player && p.ready && p.connected));
   }
@@ -476,13 +503,20 @@ function updateReady() {
 
 // ---------- Allgemeines ----------
 
+function closeDialogs() {
+  $('menu').close();
+  $('rules').close();
+}
+
 function banner(text) {
   $('banner').hidden = !text;
   if (text) $('banner').textContent = text;
 }
 
+/** Sofort zur Startseite, auch wenn die Leitung tot ist und keine Antwort mehr kommt. */
 function leave() {
-  if (!net.send('leave')) goHome();
+  net.send('leave');
+  goHome();
 }
 
 for (const el of document.querySelectorAll('[data-open]')) {
@@ -496,11 +530,11 @@ $('btn-takeover').addEventListener('click', () => {
 });
 
 // Leertaste zieht – egal, welche Karte gerade den Fokus hat.
-const spaceDraws = (e) => e.code === 'Space' && room?.phase === 'playing' && !document.querySelector('dialog[open]');
+const spaceDraws = (e) => e.code === 'Space' && (room?.phase === 'playing' || held) && !document.querySelector('dialog[open]');
 addEventListener('keydown', (e) => {
   if (!spaceDraws(e)) return;
   e.preventDefault();
-  if (!e.repeat) board.draw();
+  if (!e.repeat && !held) board.draw();
 });
 addEventListener('keyup', (e) => { if (spaceDraws(e)) e.preventDefault(); });
 

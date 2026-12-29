@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Board, COVERED_BY, FACE_DOWN, ROWS, isNeighbour, shuffledDeck } from '../server/game.js';
+import { Board, COVERED_BY, FACE_DOWN, ROWS, STOCK_CARD_BONUS, STOCK_SIZE, isNeighbour, shuffledDeck } from '../server/game.js';
 
 const A = 0, TWO = 1, THREE = 2, SEVEN = 6, EIGHT = 7, Q = 11, K = 12;
 
@@ -26,12 +26,33 @@ test('Deck: 52 verschiedene Karten, wirklich gemischt', () => {
   assert.notDeepEqual(deck, shuffledDeck());
 });
 
-test('Aufbau: Reihen 3/6/9/10, 28 Turmkarten, 1 Ablage, 23 im Stapel', () => {
-  const board = new Board(shuffledDeck());
+test('Aufbau: Reihen 3/6/9/10, 28 Turmkarten, 1 Ablage, 12 im Stapel', () => {
+  const deck = shuffledDeck();
+  const board = new Board(deck);
   assert.deepEqual(ROWS, [3, 6, 9, 10]);
   assert.equal(board.cardsLeft, 28);
-  assert.equal(board.stock.length, 23);
-  assert.equal(new Set([...board.tableau, board.waste, ...board.stock]).size, 52);
+  assert.equal(STOCK_SIZE, 12);
+  assert.deepEqual([...board.tableau, board.waste, ...board.stock], deck.slice(0, 41)); // 11 bleiben draußen
+});
+
+test('Ungültige Decks werden abgelehnt', () => {
+  const deck = shuffledDeck();
+  assert.throws(() => new Board(deck.slice(0, 41)));
+  assert.throws(() => new Board([...deck.slice(0, 51), deck[0]]));
+});
+
+test('Genau 12 Karten lassen sich ziehen, in der Reihenfolge des Decks', () => {
+  const deck = shuffledDeck();
+  const board = new Board(deck);
+  for (let n = 0; n < 12; n++) {
+    assert.equal(board.finished, null);
+    assert.deepEqual(board.draw(), { kind: 'draw' });
+    assert.equal(board.waste, deck[29 + n]);
+    assert.equal(board.view().stock, 11 - n);
+  }
+  assert.equal(board.draw(), null);
+  assert.equal(board.waste, deck[40]);
+  assert.equal(board.score, 0); // Ziehen allein bringt nie Punkte
 });
 
 test('Überlappung: Türme teilen sich nur die unterste Reihe', () => {
@@ -54,7 +75,7 @@ test('Start: unterste Reihe offen, 18 Karten verdeckt und ohne Wert in der Ansic
   const view = board.view();
   assert.deepEqual(view.cards.slice(0, 18), Array(18).fill(FACE_DOWN));
   assert.deepEqual(view.cards.slice(18), board.tableau.slice(18));
-  assert.equal(view.stock, 23); // nur die Anzahl, keine Karten
+  assert.equal(view.stock, 12); // nur die Anzahl, keine Karten
 });
 
 test('Nachbarn: genau ±1, Farbe egal, im Kreis über König–Ass–2', () => {
@@ -98,7 +119,7 @@ test('Serie: 100, 200, 300 – Nachziehen setzt zurück', () => {
   board.draw();
   assert.equal(board.streak, 0);
   assert.equal(board.waste, 8);
-  assert.equal(board.stock.length, 22);
+  assert.equal(board.stock.length, 11);
   assert.equal(board.play(21).points, 100);
   assert.equal(board.score, 700);
 });
@@ -112,13 +133,23 @@ test('Turmspitzen: 1000, 2000, 3000 in beliebiger Reihenfolge, zusätzlich zur S
   assert.equal(board.finished, 'cleared');
 });
 
-test('Alles abgeräumt: 200 je übrige Stapelkarte, danach geht nichts mehr', () => {
+test('Alles abgeräumt: 500 je übrige Stapelkarte, danach geht nichts mehr', () => {
   const board = boardWith({ cards: { 0: 5 }, waste: 4, stock: [20, 21, 22] });
   const result = board.play(0);
-  assert.equal(result.clearBonus, 600);
+  assert.equal(STOCK_CARD_BONUS, 500);
+  assert.equal(result.clearBonus, 1500);
   assert.equal(result.towerBonus, 3000); // die anderen beiden Spitzen sind schon weg
-  assert.equal(board.score, 100 + 3000 + 600);
+  assert.equal(board.score, 100 + 3000 + 1500);
   assert.equal(board.draw(), null);
+
+  const last = boardWith({ cards: { 0: 5 }, waste: 4 });
+  assert.equal(last.play(0).clearBonus, 0); // Stapel aufgebraucht
+});
+
+test('Kein Bonus für den Reststapel, solange noch Karten liegen', () => {
+  const board = boardWith({ cards: { 0: 5, 1: K }, waste: 4, stock: [20, 21, 22] });
+  assert.equal(board.play(0).clearBonus, 0);
+  assert.equal(board.score, 100 + 2000);
 });
 
 test('Ende: erst festgefahren, wenn Stapel leer ist und keine Karte passt', () => {
@@ -145,7 +176,7 @@ test('500 zufällige Partien: Kartenzahl und Punkte bleiben stimmig', () => {
       if (i < 0) { board.draw(); streak = 0; continue; }
       board.play(i);
       expected += 100 * ++streak + (i < 3 ? 1000 * ++tips : 0);
-      if (board.cardsLeft === 0) expected += 200 * board.stock.length;
+      if (board.cardsLeft === 0) expected += 500 * board.stock.length;
     }
     assert.equal(board.score, expected);
     assert.ok(board.finished === 'cleared' ? board.cardsLeft === 0 : board.stock.length === 0);

@@ -1,8 +1,9 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from '../server/room.js';
+import { ROUNDS, Room } from '../server/room.js';
+import { DRAW, chainDeal } from '../server/solver.js';
 
-const COUNTDOWN = 3500, ROUND = 180_000, PAUSE = 15_000;
+const COUNTDOWN = 3500, ROUND = 180_000, PAUSE = 25_000;
 
 function client(room, name) {
   const inbox = [];
@@ -60,8 +61,8 @@ test('Alle bekommen dieselbe Verteilung auf getrennten Brettern', () => {
   assert.deepEqual(a.last('board').cards, b.last('board').cards);
   assert.deepEqual(a.player.board.stock, b.player.board.stock);
   room.draw(a.player);
-  assert.equal(a.player.board.stock.length, 22);
-  assert.equal(b.player.board.stock.length, 23);
+  assert.equal(a.player.board.stock.length, 11);
+  assert.equal(b.player.board.stock.length, 12);
 });
 
 test('Kein Kartenwert vorab: weder im Countdown noch verdeckt noch über Mitspieler', () => {
@@ -74,7 +75,7 @@ test('Kein Kartenwert vorab: weder im Countdown noch verdeckt noch über Mitspie
   const boards = a.inbox.filter((m) => m.t === 'board');
   assert.equal(boards.length, 1);
   assert.deepEqual(boards[0].cards.slice(0, 18), Array(18).fill(-1));
-  assert.equal(boards[0].stock, 23);
+  assert.equal(boards[0].stock, 12);
   for (const m of a.inbox.filter((x) => x.t === 'room')) {
     for (const p of m.players) {
       assert.ok(!('board' in p) && !('token' in p) && !('cards' in p) && !('waste' in p));
@@ -111,13 +112,14 @@ test('Runde endet sofort, wenn niemand mehr ziehen kann', () => {
   assert.equal(room.phase, 'roundEnd');
 });
 
-test('Ganze Partie: 3 Runden, Summe, Rangliste, nochmal spielen', () => {
+test('Ganze Partie: 10 Runden, Summe, Rangliste, nochmal spielen', () => {
   const { room, clients: [a, b] } = runningRoom();
-  for (let round = 1; round <= 3; round++) {
+  assert.equal(ROUNDS, 10);
+  for (let round = 1; round <= 10; round++) {
     assert.equal(room.round, round);
     playOut(room, a.player); // Ben spielt nie
     mock.timers.tick(ROUND);
-    if (round < 3) {
+    if (round < 10) {
       assert.equal(room.phase, 'roundEnd');
       room.setReady(a.player);
       assert.equal(room.phase, 'roundEnd');
@@ -130,7 +132,7 @@ test('Ganze Partie: 3 Runden, Summe, Rangliste, nochmal spielen', () => {
   assert.equal(room.phase, 'gameEnd');
   const { ranking } = a.last('room');
   assert.deepEqual(ranking.map((r) => [r.name, r.place]), [['Anna', 1], ['Ben', 2]]);
-  assert.equal(ranking[0].rounds.length, 3);
+  assert.equal(ranking[0].rounds.length, 10);
   assert.equal(ranking[0].total, ranking[0].rounds.reduce((x, y) => x + y));
   assert.equal(ranking[1].total, 0);
 
@@ -140,6 +142,9 @@ test('Ganze Partie: 3 Runden, Summe, Rangliste, nochmal spielen', () => {
   assert.equal(room.phase, 'countdown');
   assert.equal(room.round, 1);
   assert.equal(a.player.total, 0);
+  assert.deepEqual(a.player.rounds, []);
+  mock.timers.tick(COUNTDOWN);
+  assert.equal(room.phase, 'playing');
 });
 
 test('Gleichstand ergibt denselben Platz', () => {
@@ -160,7 +165,7 @@ test('Wiedereinstieg: Brett, Punkte und Restzeit bleiben erhalten', () => {
   const back = [];
   assert.equal(room.findByToken(a.player.token), a.player);
   room.connect(a.player, (m) => back.push(m));
-  assert.equal(back.find((m) => m.t === 'board').stock, 21);
+  assert.equal(back.find((m) => m.t === 'board').stock, 10);
   assert.equal(back.find((m) => m.t === 'room').remaining, ROUND - 60_000);
 });
 
@@ -197,6 +202,23 @@ test('Sind alle weg, wartet die nächste Runde auf den ersten Rückkehrer', () =
   assert.equal(room.round, 2);
 });
 
+test('Wer am Partieende kurz weg ist, behält seinen Platz in der nächsten Partie', () => {
+  const { room, clients: [a, b, c] } = runningRoom(['Anna', 'Ben', 'Cem']);
+  room.round = ROUNDS;
+  room.endRound();
+  assert.equal(room.phase, 'gameEnd');
+  room.disconnect(c.player);
+  mock.timers.tick(60_000);
+  room.tick();
+  room.setReady(a.player);
+  room.setReady(b.player);
+  assert.equal(room.phase, 'countdown');
+  assert.equal(room.findByToken(c.player.token), c.player);
+  mock.timers.tick(COUNTDOWN);
+  room.connect(c.player, c.send);
+  assert.equal(c.last('board').cards.length, 28);
+});
+
 test('Host-Rolle geht über, wenn der Host länger weg ist, und kommt zurück', () => {
   const room = new Room('1234');
   const a = client(room, 'Anna'), b = client(room, 'Ben');
@@ -215,7 +237,7 @@ test('Züge außerhalb der Runde bewirken nichts', () => {
   const { score } = a.player.board;
   room.draw(a.player);
   for (let i = 0; i < 28; i++) room.play(a.player, i);
-  assert.equal(a.player.board.stock.length, 23);
+  assert.equal(a.player.board.stock.length, 12);
   assert.equal(a.player.board.score, score);
 });
 
@@ -226,4 +248,182 @@ test('Leere Räume werden nach einer Weile aufgeräumt', () => {
   assert.equal(room.isDead(), false);
   mock.timers.tick(16 * 60_000);
   assert.equal(room.isDead(), true);
+});
+
+test('Eine Partie in voller Länge übersteht alle Fristen, auch wenn nie jemand tippt', () => {
+  const { room, clients: [a] } = runningRoom();
+  let seconds = 0;
+  while (room.phase !== 'gameEnd') {
+    mock.timers.tick(1000);
+    room.tick();
+    assert.equal(room.isDead(), false);
+    assert.ok(++seconds < 36 * 60);
+  }
+  assert.ok(seconds > 33 * 60);
+  assert.equal(a.last('room').ranking[0].rounds.length, 10);
+});
+
+// ---------- Punkteverlauf ----------
+
+/** Runde mit bekannter Verteilung samt Zugliste, die alles abräumt. */
+function solvedRoom(names, options) {
+  const deal = chainDeal();
+  return { ...deal, ...runningRoom(names, { ...options, deck: () => deal.deck }) };
+}
+
+const step = (room, player, move) => (move === DRAW ? room.draw(player) : room.play(player, move));
+
+test('Verlauf: ein Eintrag je gespielter Karte mit Zeit, Rundenpunkten und Marke', () => {
+  const { room, moves, clients: [a, b] } = solvedRoom();
+  const expected = [];
+  moves.forEach((move, n) => {
+    mock.timers.tick(700);
+    step(room, a.player, move);
+    if (move === DRAW) return;
+    const last = expected.length === 27;
+    expected.push([700 * (n + 1), a.player.board.score, last ? 2 : move < 3 ? 1 : 0]);
+  });
+  assert.equal(a.player.board.finished, 'cleared');
+  assert.equal(expected.length, 28);
+  assert.equal(room.timeline, null); // Ben spielt noch
+  room.play(b.player, moves.find((m) => m !== DRAW)); // passt vielleicht nicht – dann ohne Eintrag
+  const bens = b.player.board.score;
+  mock.timers.tick(ROUND);
+
+  const { timeline } = b.last('room');
+  assert.deepEqual(Object.keys(timeline).sort(), ['duration', 'elapsed', 'players']);
+  assert.equal(timeline.duration, ROUND);
+  assert.equal(timeline.elapsed, ROUND);
+  assert.deepEqual(timeline.players[0], { id: a.player.id, name: 'Anna', points: expected });
+  assert.deepEqual(timeline.players[1].points, bens ? [[700 * moves.length, bens, 0]] : []);
+  assert.equal(expected.filter(([, , mark]) => mark === 1).length, 2);
+});
+
+test('Verlauf: nur in den Pausen sichtbar, mit tatsächlicher Dauer', () => {
+  const { room, moves, clients: [a, b] } = solvedRoom();
+  for (const c of [a, b]) {
+    mock.timers.tick(5000);
+    moves.forEach((move) => step(room, c.player, move));
+  }
+  assert.equal(room.phase, 'roundEnd');
+  assert.equal(b.last('room').timeline.elapsed, 10_000);
+  for (const m of a.inbox.filter((x) => x.t === 'room')) {
+    assert.equal(m.timeline !== null, m.phase === 'roundEnd', m.phase);
+  }
+});
+
+test('Verlauf: Ziehen und abgelehnte Züge hinterlassen keine Einträge', () => {
+  const { room, clients: [a] } = runningRoom();
+  room.play(a.player, 0); // verdeckt
+  room.play(a.player, 'x');
+  for (let i = 0; i < 13; i++) room.draw(a.player);
+  mock.timers.tick(ROUND);
+  assert.deepEqual(a.last('room').timeline.players.map((p) => p.points), [[], []]);
+});
+
+test('Kein Reststapel-Bonus, wenn die Zeit abläuft', () => {
+  const { room, moves, clients: [a] } = solvedRoom();
+  let expected = 0, streak = 0, tips = 0;
+  for (const move of moves.slice(0, -1)) {
+    step(room, a.player, move);
+    if (move === DRAW) streak = 0;
+    else expected += 100 * ++streak + (move < 3 ? 1000 * ++tips : 0);
+  }
+  mock.timers.tick(ROUND);
+  const [anna, ben] = room.ranking;
+  assert.equal(anna.cleared, false);
+  assert.equal(anna.total, expected);
+  assert.equal(a.last('room').timeline.players[0].points.at(-1)[1], expected);
+  assert.equal(ben.total, 0); // ganzer Stapel übrig, trotzdem nichts
+});
+
+test('Verlauf: übersteht Wiedereinstieg und enthält, wer mittendrin gegangen ist', () => {
+  const { room, moves, clients: [a, b, c] } = solvedRoom(['Anna', 'Ben', 'Cem']);
+  const half = moves.length >> 1;
+  for (const x of [a, b, c]) for (const move of moves.slice(0, half)) step(room, x.player, move);
+  room.disconnect(a.player);
+  room.leave(b.player);
+  mock.timers.tick(8000);
+  const back = [];
+  room.connect(a.player, (m) => back.push(m));
+  assert.equal(back.find((m) => m.t === 'room').timeline, null);
+  for (const move of moves.slice(half)) step(room, a.player, move);
+  room.disconnect(c.player);
+  mock.timers.tick(ROUND);
+
+  const { timeline } = back.findLast((m) => m.t === 'room');
+  assert.deepEqual(timeline.players.map((p) => p.name), ['Anna', 'Ben', 'Cem']);
+  const first = moves.slice(0, half).filter((m) => m !== DRAW).length;
+  assert.deepEqual(timeline.players.map((p) => p.points.length), [28, first, first]);
+  assert.equal(timeline.players[0].points[first][0], 8000);
+  assert.equal(timeline.players[0].points.at(-1)[2], 2);
+
+  // Wer erst in der Pause zurückkommt, sieht ihn auch.
+  const late = [];
+  room.connect(c.player, (m) => late.push(m));
+  assert.deepEqual(late.find((m) => m.t === 'room').timeline, timeline);
+});
+
+test('Verlauf: läuft nie rückwärts, auch wenn die Serveruhr zurückgestellt wird', () => {
+  const { deck, moves } = chainDeal();
+  const { room, clients: [a] } = runningRoom(['Anna', 'Ben'], { deck: () => deck });
+  mock.timers.tick(30_000);
+  for (const [n, move] of moves.entries()) {
+    if (n === 20) mock.timers.setTime(Date.now() - 20_000);
+    if (move === DRAW) room.draw(a.player);
+    else room.play(a.player, move);
+  }
+  const times = a.player.points.map(([time]) => time);
+  assert.equal(times.length, 28);
+  assert.deepEqual(times, [...times].sort((x, y) => x - y));
+});
+
+test('Verlauf: jede Runde beginnt leer', () => {
+  const { room, moves, clients: [a, b] } = solvedRoom();
+  moves.forEach((move) => step(room, a.player, move));
+  mock.timers.tick(ROUND);
+  assert.equal(room.view().timeline.players[0].points.length, 28);
+  mock.timers.tick(PAUSE);
+  assert.equal(room.phase, 'countdown');
+  assert.equal(room.view().timeline, null);
+  mock.timers.tick(COUNTDOWN);
+  mock.timers.tick(4000);
+  moves.forEach((move) => step(room, b.player, move));
+  mock.timers.tick(ROUND);
+  const { players } = room.view().timeline;
+  assert.deepEqual(players.map((p) => p.points.length), [0, 28]);
+  assert.equal(players[1].points[0][0], 4000);
+});
+
+test('Verlauf: bleibt am Partieende eingefroren, wenn jemand geht oder dazukommt', () => {
+  const { room, moves, clients: [a, b] } = solvedRoom();
+  while (room.round < ROUNDS) mock.timers.tick(1000);
+  mock.timers.tick(COUNTDOWN);
+  moves.forEach((move) => step(room, a.player, move));
+  mock.timers.tick(ROUND);
+  assert.equal(room.phase, 'gameEnd');
+  const frozen = JSON.stringify(room.view().timeline);
+  assert.equal(JSON.parse(frozen).players[0].points.length, 28);
+
+  mock.timers.tick(10_000);
+  room.leave(b.player);
+  const cem = client(room, 'Cem');
+  moves.forEach((move) => step(room, a.player, move));
+  assert.equal(JSON.stringify(cem.last('room').timeline), frozen);
+
+  room.setReady(a.player);
+  room.setReady(cem.player);
+  assert.equal(room.phase, 'countdown');
+  assert.equal(cem.last('room').timeline, null);
+});
+
+test('Clients erfahren weder den Lösungsweg noch Karten über den Raumstand', () => {
+  const { room, clients: [a] } = runningRoom();
+  playOut(room, a.player);
+  mock.timers.tick(ROUND);
+  assert.deepEqual(Object.keys(a.last('room')).sort(), ['code', 'duration', 'hostId', 'maxPlayers', 'minPlayers',
+    'phase', 'players', 'ranking', 'remaining', 'round', 'rounds', 't', 'timeline']);
+  assert.deepEqual(Object.keys(a.last('board')).sort(),
+    ['cards', 'event', 'finished', 'round', 'score', 'stock', 'streak', 't', 'towers', 'waste']);
+  for (const p of a.last('room').timeline.players) assert.deepEqual(Object.keys(p), ['id', 'name', 'points']);
 });

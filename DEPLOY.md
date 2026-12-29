@@ -60,7 +60,7 @@ sudo git clone -b claude/affectionate-wright-a1cxhz https://github.com/Marquison
 cd /opt/magic-towers && sudo npm ci --omit=dev
 ```
 
-Liegt der Code später auf `main`, kann `-b …` entfallen. Ist das Repository privat, brauchst du einen [Deploy Key](https://docs.github.com/de/authentication/connecting-to-github-with-ssh/managing-deploy-keys).
+Liegt der Code später auf `main`, kann `-b …` entfallen. Ist das Repository privat, brauchst du einen [Deploy Key](https://docs.github.com/de/authentication/connecting-to-github-with-ssh/managing-deploy-keys) und klonst dann über `git@github.com:Marquisone1/MAGIC-TOWERS.git`.
 
 ## 6. Als Dienst einrichten
 
