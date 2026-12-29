@@ -32,7 +32,7 @@ test('Aufbau: Reihen 3/6/9/10, 28 Turmkarten, 1 Ablage, 12 im Stapel', () => {
   assert.deepEqual(ROWS, [3, 6, 9, 10]);
   assert.equal(board.cardsLeft, 28);
   assert.equal(STOCK_SIZE, 12);
-  assert.deepEqual([...board.tableau, ...board.piles, ...board.stock, ...board.extras], deck.slice(0, 43)); // 9 bleiben draußen
+  assert.deepEqual([...board.tableau, ...board.piles, ...board.stock, ...board.extras], deck);
 });
 
 test('Ungültige Decks werden abgelehnt', () => {
@@ -183,16 +183,18 @@ test('Zusatzkarten: nach 3 und 6 Karten in Serie, höchstens drei Ablagen', () =
   assert.equal(board.score, 40_600 + 6000 + 6000);
 });
 
-test('Zusatzkarten: Ziehen setzt die Serie zurück, die Ablagen bleiben', () => {
-  const board = boardWith({ cards: { 18: 5, 19: 6, 20: 7, 27: K }, waste: 4, stock: [20, 21] });
+test('Zusatzkarten: Ziehen kostet sie, die nächste Serie bringt neue', () => {
+  const board = boardWith({ cards: { 18: 5, 19: 6, 20: 7, 21: 8, 22: 9, 23: 10, 27: K }, waste: 4, stock: [20, 21] });
   board.extras = [Q, 22, 23];
   board.play(18); board.play(19);
   assert.equal(board.play(20).opened, true);
   assert.deepEqual(board.view().piles, [7, Q]);
   board.draw();
-  assert.deepEqual([board.piles, board.streak], [[20, Q], 0]);
-  assert.deepEqual(board.play(27).pile, 1); // König passt nur auf die Dame rechts
-  assert.equal(board.finished, 'cleared');
+  assert.deepEqual([board.piles, board.streak], [[20], 0]);
+  assert.equal(board.play(27), null); // der König passte nur auf die Dame, die ist weg
+  board.play(21); board.play(22);
+  assert.equal(board.play(23).opened, true);
+  assert.deepEqual(board.piles, [10, 22]);
 });
 
 test('Zusatzkarten: zwei Karten und eine nach dem Ziehen öffnen nichts', () => {

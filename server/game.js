@@ -1,9 +1,9 @@
 // Reine Spiellogik – ohne Netzwerk, ohne eigene Uhr (Zeiten kommen als Zahl herein). Der Server ist die einzige Instanz,
 // die ein Board im Ganzen kennt; Clients bekommen nur view().
 import { randomInt } from 'node:crypto';
+import { fits, isNeighbour, pileFor, rankOf } from '../public/js/rules.js';
 
-// Karte = Zahl 0..51. Wert = karte % 13 (0 = Ass … 12 = König), Farbe = karte / 13.
-export const rankOf = (card) => card % 13;
+export { fits, isNeighbour, pileFor, rankOf };
 
 export const ROWS = [3, 6, 9, 10];
 export const TABLEAU_SIZE = 28;
@@ -42,35 +42,10 @@ export function shuffledDeck(random = randomInt) {
   return deck;
 }
 
-/** Genau eins höher oder niedriger, im Kreis (König – Ass – 2). */
-export function isNeighbour(a, b) {
-  const diff = Math.abs(rankOf(a) - rankOf(b));
-  return diff === 1 || diff === 12;
-}
-
-export const fits = (card, piles) => piles.some((top) => isNeighbour(card, top));
-
-/**
- * Auf welche Ablage eine Karte kommt. Passt sie auf mehrere, dann dorthin, wo danach die
- * meisten der sichtbaren offenen Karten spielbar bleiben; bei Gleichstand möglichst links.
- * open: die übrigen offenen Karten vor dem Zug, damit frisch Aufgedecktes nichts verrät.
- */
-export function pileFor(card, piles, open) {
-  let best = -1;
-  let most = -1;
-  piles.forEach((top, p) => {
-    if (!isNeighbour(card, top)) return;
-    const after = piles.with(p, card);
-    const playable = open.filter((c) => fits(c, after)).length;
-    if (playable > most) [best, most] = [p, playable];
-  });
-  return best;
-}
-
 export class Board {
   /**
-   * deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel, 2 Zusatzkarten;
-   * die letzten 9 bleiben aus dem Spiel.
+   * deck: 28 Turmkarten, die erste Ablagekarte, 12 Karten Nachziehstapel, 11 Zusatzkarten.
+   * Je Zusatzkarte braucht es drei Turmkarten, mehr als 9 kommen also nie ins Spiel.
    */
   constructor(deck, tempo = TEMPO) {
     if (deck.length !== 52 || new Set(deck).size !== 52) throw new Error('Ungültiges Kartendeck');
@@ -78,7 +53,7 @@ export class Board {
     this.piles = [deck[TABLEAU_SIZE]]; // oberste Karte jeder offenen Ablage
     const extras = TABLEAU_SIZE + 1 + STOCK_SIZE;
     this.stock = deck.slice(TABLEAU_SIZE + 1, extras);
-    this.extras = deck.slice(extras, extras + MAX_PILES - 1);
+    this.extras = deck.slice(extras);
     this.streak = 0;
     this.tempo = tempo;
     this.quick = 0; // Karten, die ohne Pause aufeinander folgten; Ziehen unterbricht das nicht
@@ -150,10 +125,10 @@ export class Board {
     return { kind: 'play', index: i, pile, opened, multi, points, towerBonus, clearBonus };
   }
 
-  /** Zieht vom Nachziehstapel auf die erste Ablage; beendet die Serie, die anderen Ablagen bleiben. */
+  /** Zieht vom Nachziehstapel; beendet die Serie, und nur die gezogene Karte bleibt offen. */
   draw() {
     if (this.finished || this.stock.length === 0) return null;
-    this.piles[0] = this.stock.shift();
+    this.piles = [this.stock.shift()];
     this.streak = 0;
     if (!this.hasMoves()) this.finished = 'stuck';
     return { kind: 'draw' };

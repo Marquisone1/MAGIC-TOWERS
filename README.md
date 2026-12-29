@@ -18,17 +18,17 @@ Danach http://localhost:3000 öffnen. Einrichtung auf einem Server: [DEPLOY.md](
 | `server/bot.js` | Mitspieler vom Server in drei Stärken |
 | `server/room.js` | Raum: Spieler, Runden, Uhr, Rangliste, Punkteverlauf, Wiedereinstieg |
 | `server/index.js` | Webserver und WebSockets |
-| `public/` | Oberfläche ohne Build-Schritt |
+| `public/` | Oberfläche ohne Build-Schritt; `public/js/rules.js` benutzt auch der Server |
 | `tools/art.py` | zerlegt die Linolschnitt-Vorlagen in Druckfarben und baut daraus alle Bilder; nur für neue Grafiken nötig |
 | `deploy/` | Vorlagen für systemd, Caddy und nginx |
 
-Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und der Nachziehstapel gehen nie an den Client, dort kommt nur „verdeckt“ und die Anzahl an. Räume liegen im Arbeitsspeicher: Ein Neustart beendet laufende Partien.
+Der Server mischt, prüft jeden Zug und zählt die Punkte. Verdeckte Karten und der Nachziehstapel gehen nie an den Client, dort kommt nur „verdeckt“ und die Anzahl an. Passt eine Karte, lässt die Oberfläche sie sofort losfliegen; lehnt der Server den Zug ab, liegt sie wieder am alten Platz. Räume liegen im Arbeitsspeicher: Ein Neustart beendet laufende Partien.
 
 ## Runden und Punkte
 
-- 43 der 52 Karten sind im Spiel: 28 in den Türmen, eine offene Ablagekarte, 12 zum Nachziehen und 2 Zusatzkarten. Die übrigen 9 bleiben draußen.
-- Nach 3 und 6 Karten in einer Serie springt rechts die nächste Kette auf und eine Zusatzkarte kommt dazu. So liegen bis zu drei Ablagekarten gleichzeitig offen, und jede ist bespielbar. Bis alle offen sind, zählt jede neue Serie wieder von vorn; auch zwei kurze Serien zu je drei Karten öffnen also alles.
-- Offene Ablagen bleiben bis zum Rundenende. Ziehen beendet die Serie, die gezogene Karte kommt auf die erste Ablage.
+- 28 der 52 Karten liegen in den Türmen, eine offen auf der Ablage, 12 zum Nachziehen im Stapel. Die übrigen 11 sind die Zusatzkarten.
+- Nach 3 und 6 Karten in einer Serie springt rechts die nächste Kette auf und eine Zusatzkarte kommt dazu. So liegen bis zu drei Ablagekarten gleichzeitig offen, und jede ist bespielbar.
+- Ziehen beendet die Serie und kostet alle Zusatzkarten: Offen liegt nur noch die gezogene Karte, die Ketten schließen sich. Die nächste Serie bringt neue Zusatzkarten.
 - Passt eine Karte auf mehrere Ablagen, legt der Server sie dorthin, wo danach die meisten sichtbaren Karten spielbar bleiben, sonst möglichst weit links.
 - Wer alle Türme abräumt, bekommt 500 Punkte für jede Karte, die noch im Nachziehstapel liegt. Läuft die Zeit ab oder geht nichts mehr, gibt es dafür nichts.
 - Jede Verteilung lässt sich mit den 12 Karten vollständig abräumen, sogar ohne die Zusatzkarten. Der Server mischt, bis er dazu einen Lösungsweg gefunden und nachgespielt hat. Den Weg verrät er nicht. Garantiert ist, dass es einen gibt. Ein falscher Zug kann trotzdem in die Sackgasse führen.
@@ -56,9 +56,9 @@ Wer den Raum leitet, kann in der Lobby Bots dazunehmen und wieder entfernen. Sie
 
 | Stärke | Spielweise | Punkte je Runde im Schnitt |
 |---|---|---|
-| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 6.500 |
-| mittel | deckt bevorzugt neue Karten auf | rund 28.800 |
-| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 45.700 |
+| leicht | spielt irgendeine passende Karte, übersieht jede vierte Gelegenheit | rund 5.000 |
+| mittel | deckt bevorzugt neue Karten auf | rund 26.300 |
+| schwer | rechnet alle Serien aus den offenen Karten durch und zieht am schnellsten | rund 44.300 |
 
 (Gemessen über 1.500 Verteilungen.) Sind alle Menschen mit der Runde fertig, spielen die Bots fünfmal so schnell zu Ende, ohne dafür Tempo-Punkte zu bekommen. Sind nur noch Bots im Spiel, läuft es doppelt so schnell. Ist der Raum voll, macht ein Bot Platz, sobald ein Mensch beitritt.
 

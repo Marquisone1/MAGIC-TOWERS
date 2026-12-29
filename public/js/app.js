@@ -3,6 +3,7 @@ import { preloadImages, skull, suitSvg, tally, towerOnPaper } from './graphics.j
 import { Net } from './net.js';
 import { BoardView } from './board.js';
 import { Magic } from './magic.js';
+import { countTo, pulse } from './motion.js';
 import { gameChart, playerMark, played, roundChart } from './chart.js';
 
 // ---------- Gemerkte Plätze ----------
@@ -48,8 +49,8 @@ let watched = null; // wem ich zuschaue, seit mich der Totenkopf geholt hat
 
 const board = new BoardView({
   magic: new Magic($('magic')),
-  onPlay: (card) => spectating() || net.send('play', { card }),
-  onDraw: () => spectating() || net.send('draw'),
+  onPlay: (card) => canMove() && net.send('play', { card }),
+  onDraw: () => canMove() && net.send('draw'),
   onTempo: () => renderHand(board.state, 1),
 });
 
@@ -229,6 +230,7 @@ $('btn-other').addEventListener('click', () => {
 
 const self = () => room.players.find((p) => p.id === me);
 const spectating = () => Boolean(room && self()?.out);
+const canMove = () => room?.phase === 'playing' && !spectating();
 const isHost = () => room.hostId === me;
 
 function render(before) {
@@ -334,7 +336,7 @@ function renderPlayers(before) {
     const chip = chips.get(p.id);
     const old = before?.players.find((o) => o.id === p.id);
     chip.name.textContent = p.id === me ? `${p.name} (du)` : p.name;
-    chip.score.textContent = fmt(p.score);
+    countTo(chip.score, p.score);
     chip.streak.textContent = `Serie ${p.streak}`;
     chip.streak.hidden = Boolean(p.finished) || !p.connected || Boolean(p.out);
     chip.left.replaceChildren(...(p.out ? ['raus', h('span', { class: 'long' }, ` nach Runde ${p.out}`)] : p.connected ? status(p) : ['offline']));
@@ -354,11 +356,7 @@ function renderPlayers(before) {
     chip.el.classList.toggle('lead', best > 0 && p.score === best);
     chip.el.classList.toggle('away', !p.connected);
     chip.el.classList.toggle('hot', p.streak >= 3);
-    if (old && p.score > old.score) {
-      chip.score.classList.remove('bump');
-      void chip.score.offsetWidth;
-      chip.score.classList.add('bump');
-    }
+    if (old && p.score > old.score) pulse(chip.score);
     return chip.el;
   });
   const current = [...$('players').children];
@@ -371,14 +369,25 @@ function status(p) {
   return [`${p.cardsLeft} `, h('span', { class: 'unit' }, p.cardsLeft === 1 ? 'Karte' : 'Karten')];
 }
 
-function meter(label, value, sub) {
-  return [h('span', { class: 'label' }, label), h('b', {}, value), sub];
+/** Serie und Punkte neben den Karten; die Elemente bleiben stehen, damit sie sich bewegen können. */
+function meter(id, label, sub) {
+  const value = h('b', {}, '0');
+  $(id).replaceChildren(h('span', { class: 'label' }, label), value, sub);
+  return { value, sub };
 }
+const streakMeter = meter('streak', 'Serie', h('span', { class: 'marks' }));
+const pointsMeter = meter('points', 'Punkte', h('span', { class: 'sub' }));
 
 function renderHand(state, multi = state?.tempo.multi ?? 1) {
   const streak = state?.streak ?? 0;
-  $('streak').replaceChildren(...meter('Serie', String(streak), h('span', { class: 'marks', html: tally(streak) })));
-  $('points').replaceChildren(...meter('Punkte', fmt(state?.score ?? 0), h('span', { class: 'sub' }, `nächste +${fmt((streak + 1) * 100 * multi)}`)));
+  const { value, sub } = streakMeter;
+  if (value.textContent !== String(streak)) {
+    if (streak > Number(value.textContent)) pulse(value, 1.3);
+    value.textContent = streak;
+    sub.innerHTML = tally(streak);
+  }
+  countTo(pointsMeter.value, state?.score ?? 0);
+  pointsMeter.sub.textContent = `nächste +${fmt((streak + 1) * 100 * multi)}`;
 }
 
 function renderNote() {

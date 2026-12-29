@@ -210,7 +210,6 @@ body[data-screen="game"] { overflow: hidden; }
 .watching { position: absolute; z-index: 4; left: 50%; top: 0; translate: -50% 0; width: max-content; max-width: 94%; padding: .25rem .8rem .35rem; background: var(--paper) url(/art/paper.webp); color: var(--ink); box-shadow: var(--lift); font-size: min(1rem, 4.4vw); line-height: 1.2; text-align: center; text-wrap: balance; }
 .watching span { display: inline-block; }
 .spectating .field .card, .spectating .stock { pointer-events: none; }
-.bump { animation: bump .3s; }
 /* Wenig Platz: Kärtchen-Symbol statt des Wortes „Karten“ */
 @media (max-width: 599px) and (orientation: portrait), (orientation: landscape) and (max-height: 520px) {
   .unit { font-size: 0; }
@@ -243,18 +242,18 @@ body[data-screen="game"] { overflow: hidden; }
   font-family: inherit; font-variant-numeric: inherit; font-size: var(--w); line-height: 1; color: inherit; touch-action: manipulation;
 }
 .field .card {
-  position: absolute; transition: translate .12s;
+  position: absolute; transition: translate .2s cubic-bezier(.3, .9, .4, 1);
   left: calc(var(--x) * var(--s) + var(--s) * .03);
   top: calc(var(--w) * (var(--top) + var(--r) * var(--k) * var(--a)));
 }
 .field .card:disabled { pointer-events: none; }
 .field .card.up { cursor: pointer; }
-@media (hover: hover) { .field .card.up:hover { translate: 0 -.05em; } }
+@media (hover: hover) { .field .card.up:hover { translate: 0 -.08em; } }
 .field .card.gone { visibility: hidden; }
 .field .card:focus-visible { outline: none; }
 .field .card:focus-visible .face { outline: .05em solid var(--ochre); }
-.flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(180deg); }
-.field .flip { transition: transform .28s ease-out; }
+.flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: perspective(6em) rotateY(180deg); }
+.field .flip { transition: transform .36s var(--wait, 0ms) cubic-bezier(.4, 0, .3, 1); }
 .up > .flip { transform: none; }
 .face, .back {
   position: absolute; inset: 0; border-radius: .06em; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;
@@ -286,8 +285,7 @@ body[data-screen="game"] { overflow: hidden; }
   .classic { display: none; }
   .jumbo { display: flex; }
 }
-.nope { animation: nope .3s; }
-.deal .card { animation: deal .32s calc(var(--n) * 14ms) backwards cubic-bezier(.3, .8, .4, 1); }
+.nope { animation: nope .38s ease-out; }
 
 .tower-slot { position: absolute; left: calc(var(--x) * var(--s)); translate: -50% 0; top: 0; bottom: 0; width: calc(var(--s) * 2.9); }
 .tower-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
@@ -296,7 +294,9 @@ body[data-screen="game"] { overflow: hidden; }
 .tower-slot .light { clip-path: inset(100% 0 0); }
 .tower-slot.won .tower { opacity: 1; }
 .tower-slot.won .light { clip-path: inset(0); transition: clip-path 1.1s .25s steps(6, end); }
-.field.empty .card { visibility: hidden; }
+/* Rundenwechsel: was noch liegt, wird Karte für Karte weggenommen */
+.field.empty .card { visibility: hidden; opacity: 0; translate: 0 .5em; transition: opacity .26s, translate .26s ease-in, visibility 0s .26s; transition-delay: calc(var(--n) * 7ms), calc(var(--n) * 7ms), calc(var(--n) * 7ms + .26s); }
+.field.empty .card.gone { transition: none; }
 
 .note {
   position: absolute; z-index: 5; left: 50%; bottom: 5%; translate: -50% 0; rotate: -.6deg; width: max-content; max-width: 88%;
@@ -307,7 +307,8 @@ body[data-screen="game"] { overflow: hidden; }
 .countdown span { font-size: 2.6rem; }
 .countdown .warning { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; font: 700 min(1.35rem, 5.4vw)/1.1 Grenze, serif; white-space: nowrap; }
 .warning .skull { flex: none; width: 34px; height: 34px; color: var(--ochre); animation: skull .5s cubic-bezier(.3, 1.6, .5, 1); }
-.countdown b { font-size: min(10rem, 46cqh); color: var(--ochre); animation: count .3s; }
+.countdown b { font-size: min(10rem, 46cqh); color: var(--ochre); animation: count .45s cubic-bezier(.2, 1.3, .4, 1); }
+.field, .hand { transition: opacity .35s; }
 .field:has(~ .countdown:not([hidden])) { opacity: .45; }
 
 /* ---------- Hand ---------- */
@@ -322,7 +323,7 @@ body[data-screen="game"] { overflow: hidden; }
 .wastes { display: flex; gap: inherit; position: relative; z-index: 20; pointer-events: none; } /* fliegende Karten dürfen keine Tipps abfangen */
 /* Noch verschlossen: gekreuzte Ketten, die beim Öffnen auseinanderfallen */
 .chains { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--faded); stroke-width: 4.2; stroke-linecap: round; opacity: .62; }
-.chain { transform-origin: 50% 0; }
+.chain { transform-origin: 50% 0; transition: transform .38s .24s cubic-bezier(.3, 1.6, .5, 1), opacity .16s .24s; }
 .open .chain { opacity: 0; transform: translateY(46px) rotate(16deg); transition: transform .42s cubic-bezier(.5, 0, .9, .6), opacity .42s ease-in; }
 .open .chain + .chain { transform: translateY(46px) rotate(-16deg); }
 /* Tempo-Rohr: läuft leer, jede gespielte Karte füllt es wieder */
@@ -336,7 +337,7 @@ body[data-screen="game"] { overflow: hidden; }
 .next .steps { display: flex; }
 .steps i { width: 24%; aspect-ratio: 1; background: #7e8a9f; clip-path: var(--star); transition: background-color .2s, scale .3s cubic-bezier(.3, 2, .5, 1); }
 .steps i.on { background: var(--ochre); scale: 1.25; }
-.waste .card { position: absolute; inset: 0; transform-origin: 0 0; }
+.waste .card { position: absolute; z-index: 2; inset: 0; }
 .stock { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .pilecards {
   --edge: #cfc6b2;
@@ -345,6 +346,7 @@ body[data-screen="game"] { overflow: hidden; }
 }
 .stock[data-layers="2"] .pilecards { box-shadow: 0 0 0 .5px var(--ink), 0 1px 0 var(--paper), 0 2px 0 var(--edge), 0 3px 0 var(--paper), 0 4px 0 var(--edge), 0 9px 12px rgb(4 8 18 / .55); }
 .stock[data-layers="3"] .pilecards { box-shadow: 0 0 0 .5px var(--ink), 0 1px 0 var(--paper), 0 2px 0 var(--edge), 0 3px 0 var(--paper), 0 4px 0 var(--edge), 0 5px 0 var(--paper), 0 6px 0 var(--edge), 0 7px 0 var(--paper), 0 8px 0 var(--edge), 0 14px 14px rgb(4 8 18 / .55); }
+.pilecards { transition: transform .16s ease-out; }
 .stock[data-layers="0"] .pilecards { display: none; }
 .stock:active:not(:disabled) .pilecards { transform: translateY(2px); }
 .stock:disabled { cursor: default; }
@@ -377,7 +379,7 @@ body[data-screen="game"] { overflow: hidden; }
 .pop {
   position: fixed; z-index: 40; pointer-events: none; translate: -50% -50%; white-space: nowrap;
   font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--ochre);
-  -webkit-text-stroke: 5px var(--indigo); paint-order: stroke fill; animation: rise .9s forwards ease-out;
+  -webkit-text-stroke: 5px var(--indigo); paint-order: stroke fill; animation: rise .9s forwards cubic-bezier(.2, .7, .4, 1);
 }
 .pop.big { font-family: var(--display); font-size: 3rem; animation-duration: 1.5s; }
 .pop.clear { font-size: clamp(2rem, 8.4vw, 4rem); }
@@ -534,6 +536,7 @@ tr.ready .who { max-width: calc(100% - 2.6em); }
 .mast .tower { animation: grow .7s cubic-bezier(.3, 1, .5, 1) backwards; }
 
 dialog { width: min(100% - 2rem, 470px); max-height: calc(100dvh - 2rem); padding: 1.5rem 1.5rem 1.4rem; border: 0; box-shadow: var(--lift); }
+dialog[open], .results .panel { animation: sheet .42s cubic-bezier(.2, .9, .3, 1); }
 dialog::backdrop { background: rgb(10 17 32 / .66); }
 dialog > * + * { margin-top: .9rem; }
 dialog li { padding-left: 1.5rem; position: relative; margin-bottom: .4rem; }
@@ -546,11 +549,10 @@ dialog li::before { content: ""; position: absolute; left: 0; top: .28em; width:
 @keyframes shoot { 0%, 96.5% { opacity: 0; transform: rotate(-24deg) translateX(0); } 97.2% { opacity: .8; } 99%, 100% { opacity: 0; transform: rotate(-24deg) translateX(-34vw); } }
 @keyframes skull { from { opacity: 0; transform: translateY(-24px) rotate(-18deg) scale(1.5); } }
 @keyframes breathe { to { transform: scale(1.05); } }
-@keyframes bump { 40% { transform: scale(1.18); } }
-@keyframes nope { 25% { transform: translateX(-.09em); } 50% { transform: translateX(.08em); } 75% { transform: translateX(-.05em); } }
-@keyframes deal { from { opacity: 0; transform: translateY(-1.2em); } }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } to { opacity: 0; transform: translateY(-40px); } }
-@keyframes count { from { opacity: 0; transform: scale(1.3); } }
+@keyframes nope { 18% { transform: translateX(-.1em) rotate(-2deg); } 40% { transform: translateX(.08em) rotate(1.6deg); } 62% { transform: translateX(-.05em) rotate(-1deg); } 82% { transform: translateX(.02em); } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.6); } 22% { opacity: 1; transform: translateY(-4px) scale(1.12); } 38% { transform: translateY(-6px); } 70% { opacity: 1; } to { opacity: 0; transform: translateY(-40px); } }
+@keyframes count { from { opacity: 0; transform: scale(1.7); } 45% { opacity: 1; } }
+@keyframes sheet { from { opacity: 0; transform: translateY(34px) rotate(-.7deg); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise-up { from { transform: scaleY(0); } }
 @keyframes grow { from { transform: translateY(100%); } }

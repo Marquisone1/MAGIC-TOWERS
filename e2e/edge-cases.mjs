@@ -328,6 +328,69 @@ async function bots() {
   log('Allein gegen Bots: dazunehmen, entfernen, spielen, weiter ohne Warten');
 }
 
+/** Langsame Leitung: Karten fliegen sofort los, Ziehen kostet die Zusatzkarten, Abgelehntes kommt zurück. */
+async function smooth() {
+  const a = await open('Anna', { width: 390, height: 750 });
+  let block = false; // Züge verschlucken und selbst ablehnen, wie es ein Server mit anderem Stand täte
+  await a.routeWebSocket(/\/ws$/, (ws) => {
+    const up = ws.connectToServer();
+    ws.onMessage((text) => {
+      const m = JSON.parse(text);
+      if (block && m.t === 'play') setTimeout(() => ws.send(JSON.stringify({ t: 'reject', card: m.card })), 250);
+      else up.send(text);
+    });
+    up.onMessage((text) => setTimeout(() => ws.send(text), 250));
+  });
+  await a.reload();
+  await a.fill('#name', 'Anna');
+  await a.click('#btn-create');
+  await a.click('[data-bot="leicht"]');
+  await a.waitForSelector('#lobby-players li:nth-child(2)');
+  await a.click('#btn-start');
+  await ready(a);
+  await a.waitForTimeout(1000);
+  const seen = () => a.evaluate(() => ({
+    gone: document.querySelectorAll('#field .card.gone').length,
+    piles: [...document.querySelectorAll('#waste .open')].map((p) => p.lastElementChild.dataset.value),
+    flying: document.querySelectorAll('#waste .card').length,
+    streak: document.querySelector('#streak b').textContent,
+  }));
+  // Drei Karten, bevor die erste Antwort da ist; die Reihe darüber ist noch verdeckt.
+  for (const i of [27, 26, 25]) await a.evaluate((n) => {
+    const r = document.querySelector(`#field .card[data-i="${n}"]`).getBoundingClientRect();
+    document.querySelector('#field').dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: r.left + r.width / 2, clientY: r.bottom - 4 }));
+  }, i);
+  const early = await seen();
+  assert.deepEqual([early.gone, early.piles, early.streak], [3, ['3'], '0'], 'Karten fliegen vor der Antwort los');
+  await a.waitForFunction(() => document.querySelector('#streak b').textContent === '3');
+  await a.waitForTimeout(500);
+  const later = await seen();
+  assert.deepEqual([later.gone, later.piles.length, later.flying], [3, 2, 5], 'Jede Karte fliegt nur einmal');
+
+  block = true;
+  await tapAt(a, 24);
+  assert.equal((await seen()).gone, 4);
+  await a.waitForSelector('.card.nope[data-i="24"]');
+  const back = await seen();
+  assert.deepEqual([back.gone, back.piles], [3, later.piles], 'Abgelehnte Karte liegt wieder am Platz');
+  block = false;
+
+  for (const i of [24, 23, 22]) await tapAt(a, i);
+  await a.waitForFunction(() => document.querySelectorAll('#waste .open').length === 3);
+  await a.waitForTimeout(600);
+  await a.screenshot({ path: `${SHOTS}ziehen-vorher.png` });
+  await a.click('#stock');
+  await a.waitForFunction(() => document.querySelectorAll('#waste .open').length === 1);
+  await a.waitForTimeout(120);
+  await a.screenshot({ path: `${SHOTS}ziehen-mitten.png` });
+  await a.waitForTimeout(700);
+  const drawn = await seen();
+  assert.deepEqual([drawn.piles, drawn.streak], [['29'], '0'], 'Nur die gezogene Karte bleibt');
+  assert.equal(await a.locator('#waste .pile:not(.open) .card').count(), 0);
+  await a.screenshot({ path: `${SHOTS}ziehen-nachher.png` });
+  log('Langsame Leitung: Karten fliegen sofort, Ablehnung legt zurück, Ziehen lässt nur eine Karte offen');
+}
+
 /** Totenkopf nach Runde 7, danach Zuschauen; Tempo-Rohr. */
 async function skulls() {
   const a = await enter('Anna', { width: 360, height: 640 }, '/', skullBase);
@@ -341,7 +404,7 @@ async function skulls() {
   await a.click('#btn-start');
   await Promise.all([ready(a), ready(b)]);
 
-  await a.waitForTimeout(700);
+  await a.waitForTimeout(1000);
   for (const i of [27, 26, 25]) await tapAt(a, i);
   await a.waitForFunction(() => document.querySelector('#multi').textContent === '×2');
   await a.screenshot({ path: `${SHOTS}tempo.png` });
@@ -378,7 +441,7 @@ async function skulls() {
   assert.match(await a.textContent('#watching'), /Du schaust Ben zu/);
   const cards = (page) => page.$$eval('#field .card.up', (list) => list.map((el) => el.getAttribute('aria-label')).join());
   await running();
-  await b.waitForTimeout(700);
+  await b.waitForTimeout(1000);
   await tapAt(b, 27);
   await b.waitForFunction(() => document.querySelectorAll('#field .card.gone').length === 1);
   await a.waitForFunction(() => document.querySelectorAll('#field .card.gone').length === 1);
@@ -429,7 +492,7 @@ async function skulls() {
   log('Totenkopf: Ansage, Warnung, Ausscheiden, Zuschauen mit Wechsel, Finale zu zweit; Tempo-Rohr läuft leer');
 }
 
-const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls()]);
+const results = await Promise.allSettled([specials(), sizes(), sheets(), regressions(), bots(), skulls(), smooth()]);
 await browser.close();
 await server.close();
 await quick.close();

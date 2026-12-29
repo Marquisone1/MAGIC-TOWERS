@@ -124,6 +124,7 @@ try {
   log('Gleiche Karten auf beiden Brettern, nichts Verdecktes übertragen');
 
   for (let i = 0; i < 14; i++) await move(anna);
+  await anna.page.waitForTimeout(600); // Punkte zählen hoch
   await ben.page.waitForFunction((score) =>
     document.querySelector('#players li:nth-child(2) .score').textContent === score,
   await anna.page.textContent('#players li:nth-child(1) .score'));
