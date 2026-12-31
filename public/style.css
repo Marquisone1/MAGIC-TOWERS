@@ -72,6 +72,10 @@ body[data-screen="home"] #home, body[data-screen="lobby"] #lobby, body[data-scre
   font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer;
 }
 .link:hover { color: var(--red); }
+/* back to all games: a cut arrow in front of the name. In front of the heading, whose tall letters reach over it */
+.hub { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; }
+.hub svg { width: 26px; height: 16px; fill: var(--red); transition: translate .15s; }
+.hub:hover svg { translate: -4px 0; }
 .row { display: flex; gap: .7rem; }
 .links { justify-content: space-between; }
 label { display: block; font-weight: 700; }
@@ -116,6 +120,7 @@ input::placeholder { color: #a39a8a; }
   .page .panel > .link { justify-self: start; }
   h1 { font-size: clamp(4rem, 7.4vw, 6.6rem); white-space: normal; }
 }
+.page .panel > .hub { justify-self: start; margin: -.7rem 0 -.9rem; }
 
 .code { display: flex; gap: .6rem; }
 .digit {
